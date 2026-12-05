@@ -1,0 +1,52 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "kyb-ring-detector"
+version = "0.1.0"
+description = "Find suspicious clusters of new companies that pass per-company KYB checks but look fake as a group."
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Krishnansh Sood" }]
+requires-python = ">=3.11"
+dependencies = [
+    "pandas>=2.2",
+    "networkx>=3.2",
+    "rapidfuzz>=3.6",
+    "scikit-learn>=1.4",
+    "pydantic>=2.6",
+    "typer>=0.12",
+    "httpx>=0.27",
+    "pyyaml>=6.0",
+    "rich>=13.7",
+    "matplotlib>=3.8",
+]
+
+[project.optional-dependencies]
+memo = ["anthropic>=0.40"]
+dev = ["pytest>=8.0", "ruff>=0.5"]
+
+[project.scripts]
+ringdetect = "ringdetect.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ringdetect"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+    "network: test needs network access and an API key (skipped by default)",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["typer.Option", "typer.Argument"]

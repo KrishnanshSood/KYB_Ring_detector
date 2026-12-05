@@ -1,0 +1,13 @@
+# Pluggable name-theme lexicon. Add themes or words freely; matching is on
+# normalised lowercase tokens after legal suffixes are stripped.
+themes:
+  landmarks: [eiffel, colosseum, acropolis, parthenon, taj, mahal, kremlin, alhambra, petra,
+              stonehenge, versailles, louvre, sphinx, pyramid, pantheon, liberty, rushmore,
+              everest, kilimanjaro, matterhorn, niagara, westminster, buckingham, windsor,
+              trafalgar, montmartre, notre, dame, sagrada, familia, angkor]
+  rivers: [thames, severn, danube, rhine, seine, nile, amazon, mississippi, ganges, volga,
+           tigris, euphrates, yangtze, mekong, zambezi, shannon, tyne, mersey, trent, avon]
+  cities: [london, paris, berlin, madrid, rome, vienna, prague, lisbon, dublin, oslo, athens,
+           geneva, zurich, milan, monaco, tokyo, dubai, singapore, sydney, toronto, chicago]
+  gems: [sapphire, emerald, ruby, diamond, topaz, onyx, opal, amethyst, garnet, jade, pearl]
+  planets: [mercury, venus, mars, jupiter, saturn, neptune, uranus, pluto, orion, sirius, vega]

@@ -1,0 +1,86 @@
+"""Load and validate configs/default.yaml."""
+
+from __future__ import annotations
+
+from datetime import date
+from pathlib import Path
+
+import yaml
+from pydantic import BaseModel, Field, model_validator
+
+DEFAULT_CONFIG = Path("configs/default.yaml")
+
+SIGNALS = (
+    "incorporation_burst",
+    "shared_officers",
+    "name_theme",
+    "birth_pattern",
+    "shared_address",
+    "sic_homogeneity",
+)
+
+
+class Paths(BaseModel):
+    synthetic_dir: Path = Path("data/synthetic")
+    raw_dir: Path = Path("data/raw")
+    processed_dir: Path = Path("data/processed")
+    reports_dir: Path = Path("reports")
+    theme_lexicon: Path = Path("configs/themes.yaml")
+
+
+class Thresholds(BaseModel):
+    flag_score: float = 2.5
+    min_cluster_size: int = 3
+    max_cluster_size: int = 200
+    burst_window_days: int = 3
+    person_match_min_confidence: float = 0.85
+    name_fuzzy_min_ratio: int = 90
+    formation_agent_top_n: int = 25
+    formation_agent_weight: float = 0.2
+    edge_min_weight: float = 0.5
+
+
+class SizeRange(BaseModel):
+    min: int = 4
+    max: int = 12
+
+
+class SynthConfig(BaseModel):
+    n_companies: int = Field(10000, ge=100)
+    n_rings: int = Field(20, ge=0)
+    difficulty_mix: dict[str, float] = {"easy": 0.35, "medium": 0.35, "hard": 0.30}
+    ring_size: SizeRange = SizeRange()
+    start_date: date = date(2026, 11, 1)
+    days: int = 30
+    formation_agents: int = 15
+    formation_agent_share: float = 0.35
+    multi_director_share: float = 0.03
+
+    @model_validator(mode="after")
+    def _check_mix(self) -> SynthConfig:
+        if abs(sum(self.difficulty_mix.values()) - 1.0) > 1e-6:
+            raise ValueError("synth.difficulty_mix must sum to 1")
+        return self
+
+
+class Config(BaseModel):
+    seed: int = 42
+    paths: Paths = Paths()
+    weights: dict[str, float]
+    thresholds: Thresholds = Thresholds()
+    synth: SynthConfig = SynthConfig()
+
+    @model_validator(mode="after")
+    def _check_weights(self) -> Config:
+        missing = set(SIGNALS) - set(self.weights)
+        unknown = set(self.weights) - set(SIGNALS)
+        if missing or unknown:
+            raise ValueError(
+                f"weights mismatch: missing={sorted(missing)} unknown={sorted(unknown)}"
+            )
+        return self
+
+
+def load_config(path: Path | str = DEFAULT_CONFIG) -> Config:
+    with open(path, encoding="utf-8") as fh:
+        return Config.model_validate(yaml.safe_load(fh))
