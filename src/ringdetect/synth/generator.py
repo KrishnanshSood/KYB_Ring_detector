@@ -19,24 +19,16 @@ import random
 import string
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from pathlib import Path
-
-import yaml
 
 from ringdetect.config import SynthConfig
 from ringdetect.models import Address, Company, Dataset, Officer, OfficerKind, OfficerRole
+from ringdetect.normalize.names import load_lexicon  # noqa: F401  (re-exported)
 from ringdetect.normalize.people import format_ch_name
 from ringdetect.synth import vocab
 from ringdetect.synth.labels import Labels, RingLabel
 
 _POSTCODE_LETTERS = "ABDEFGHJLNPQRSTUWXYZ"
 _ID_ALPHABET = string.ascii_letters + string.digits + "-_"
-
-
-def load_lexicon(path: Path | str) -> dict[str, list[str]]:
-    with open(path, encoding="utf-8") as fh:
-        data = yaml.safe_load(fh)
-    return {theme: [w.upper() for w in words] for theme, words in data["themes"].items()}
 
 
 # --------------------------------------------------------------------------- drafts
@@ -291,7 +283,7 @@ class PoolBuilder:
         for _ in range(50):
             industry = rng.choice(list(vocab.INDUSTRIES))
             noun = rng.choice(vocab.NOUNS)
-            if rng.random() < 0.04:  # legitimate names use theme words too ("THAMES PLUMBING")
+            if rng.random() < self.cfg.benign_theme_rate:  # "THAMES PLUMBING LTD" is legit
                 theme_words = rng.choice(list(self.lexicon.values()))
                 noun = rng.choice(theme_words)
             template = rng.choices(range(8), weights=[22, 16, 8, 10, 8, 10, 18, 8])[0]
@@ -455,7 +447,10 @@ def add_benign_group(b: PoolBuilder, agents: list[FormationAgent]) -> list[Draft
     parent = b.new_entity(f"{brand} GROUP {b.legal_suffix()}", address=address)
     directors = [b.new_person() for _ in range(rng.choice([1, 2]))]
     day = b.random_day()
-    days = [day, day + timedelta(days=1)] if rng.random() < 0.2 else [day]
+    days = [day]
+    if rng.random() < 0.2 and len(b.days) > 1:  # two-day group, kept inside the window
+        other = day + timedelta(days=1) if day < b.days[-1] else day - timedelta(days=1)
+        days = sorted([day, other])
     suffixes = rng.sample(["PROPERTIES", "DEVELOPMENTS", "HOMES", "ESTATES", "LETTINGS",
                            "CONSTRUCTION", "(NORTH)", "(SOUTH)", "FINANCE", "MANAGEMENT"],
                           k=rng.randint(3, 6))

@@ -56,6 +56,11 @@ class SynthConfig(BaseModel):
     formation_agent_share: float = 0.35
     multi_director_share: float = 0.03
     benign_groups: int = 10
+    # Share of benign names that use a theme word ("THAMES PLUMBING LTD").
+    benign_theme_rate: float = Field(0.04, ge=0, le=1)
+    # A few large batch rings, to test big clusters and hub splitting.
+    long_tail_rings: int = Field(2, ge=0)
+    long_tail_size: SizeRange = SizeRange(min=20, max=40)
 
     @model_validator(mode="after")
     def _check_mix(self) -> SynthConfig:
@@ -70,6 +75,13 @@ class Config(BaseModel):
     weights: dict[str, float]
     thresholds: Thresholds = Thresholds()
     synth: SynthConfig = SynthConfig()
+    # Named overrides of the synth section, e.g. "realistic" for UK-like daily density.
+    presets: dict[str, dict] = Field(default_factory=lambda: {"default": {}})
+
+    def synth_preset(self, name: str) -> SynthConfig:
+        if name not in self.presets:
+            raise ValueError(f"unknown preset {name!r}; choose from {sorted(self.presets)}")
+        return SynthConfig.model_validate({**self.synth.model_dump(), **self.presets[name]})
 
     @model_validator(mode="after")
     def _check_weights(self) -> Config:

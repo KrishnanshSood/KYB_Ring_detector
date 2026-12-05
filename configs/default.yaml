@@ -4,7 +4,7 @@
 seed: 42
 
 paths:
-  synthetic_dir: data/synthetic
+  synthetic_dir: data/synthetic   # one subfolder per preset
   raw_dir: data/raw
   processed_dir: data/processed
   reports_dir: reports
@@ -42,3 +42,17 @@ synth:
   formation_agent_share: 0.35  # fraction of benign companies registered at one of them
   multi_director_share: 0.03   # fraction of benign people who direct 2+ companies
   benign_groups: 10            # legitimate corporate groups that look like rings (hard negatives)
+  benign_theme_rate: 0.04      # share of benign names using a theme word (THAMES PLUMBING LTD)
+  long_tail_rings: 2           # rings drawn from long_tail_size instead of ring_size
+  long_tail_size: { min: 20, max: 40 }
+
+# Named overrides of `synth`. Evaluation is reported on both presets.
+#   default:   ~340 incorporations a day over 30 days (easy to inspect)
+#   realistic: ~2,500 a day over 4 weekdays, close to real UK volume, so same-day
+#              bursts and shared addresses are much noisier
+presets:
+  default: {}
+  realistic:
+    n_companies: 10000
+    start_date: 2026-11-02     # a Monday
+    days: 4

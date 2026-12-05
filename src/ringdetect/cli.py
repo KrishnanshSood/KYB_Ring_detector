@@ -28,6 +28,7 @@ def _not_yet(command: str, milestone: int) -> None:
 @app.command()
 def synth(
     config: Path = ConfigOpt,
+    preset: str = typer.Option("default", help="Synth preset: default or realistic."),
     n_companies: int | None = typer.Option(None, help="Override synth.n_companies."),
     n_rings: int | None = typer.Option(None, help="Override synth.n_rings."),
     seed: int | None = typer.Option(None, help="Override the random seed."),
@@ -36,7 +37,8 @@ def synth(
 ) -> None:
     """Generate a synthetic pool with planted fraud rings."""
     from ringdetect.io import save_dataset
-    from ringdetect.synth.generator import generate, load_lexicon
+    from ringdetect.normalize.names import load_lexicon
+    from ringdetect.synth.generator import generate
     from ringdetect.synth.labels import save_labels
     from ringdetect.synth.stats import summarize
 
@@ -45,12 +47,12 @@ def synth(
                if v is not None}
     if benign_only:
         updates["n_rings"] = 0
-    synth_cfg = cfg.synth.model_copy(update=updates)
+    synth_cfg = cfg.synth_preset(preset).model_copy(update=updates)
     seed = cfg.seed if seed is None else seed
 
-    with console.status("Generating synthetic pool..."):
+    with console.status(f"Generating synthetic pool (preset {preset})..."):
         dataset, labels = generate(synth_cfg, seed, load_lexicon(cfg.paths.theme_lexicon))
-    out = out_dir or cfg.paths.synthetic_dir
+    out = out_dir or cfg.paths.synthetic_dir / preset
     ds_path = save_dataset(dataset, out)
     lb_path = save_labels(labels, out)
     _print_summary(summarize(dataset, labels))

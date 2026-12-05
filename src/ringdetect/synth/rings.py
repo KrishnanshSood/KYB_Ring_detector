@@ -51,9 +51,11 @@ def plant_rings(b: PoolBuilder, lexicon: dict[str, list[str]],
                 agents: list[FormationAgent]) -> list[RingDraft]:
     counts = _difficulty_counts(b.cfg.n_rings, b.cfg.difficulty_mix)
     plan = [d for d in ("easy", "medium", "hard") for _ in range(counts.get(d, 0))]
+    big = set(b.rng.sample(range(len(plan)), k=min(b.cfg.long_tail_rings, len(plan))))
     rings = []
     for i, difficulty in enumerate(plan):
-        size = b.rng.randint(b.cfg.ring_size.min, b.cfg.ring_size.max)
+        sizes = b.cfg.long_tail_size if i in big else b.cfg.ring_size
+        size = b.rng.randint(sizes.min, sizes.max)
         rings.append(_plant(b, f"R{i + 1:02d}", difficulty, size, lexicon, agents))
     return rings
 
@@ -174,8 +176,9 @@ def _plant(b: PoolBuilder, ring_id: str, difficulty: str, size: int,
 
     # --- dates
     if has("incorporation_burst"):
-        start = rng.choice(b.days[: max(1, len(b.days) - 3)])
         span = {"easy": 1, "medium": rng.choice([2, 3]), "hard": rng.choice([1, 2])}[difficulty]
+        span = min(span, len(b.days))
+        start = rng.choice(b.days[: len(b.days) - span + 1])
         days = [start + timedelta(days=d) for d in range(span)]
         dates = [rng.choice(days) for _ in range(size)]
         dates[0] = start
@@ -243,7 +246,8 @@ def _plant(b: PoolBuilder, ring_id: str, difficulty: str, size: int,
 
         for ctrl in controllers:
             if covers(i):
-                b.appoint_person(c, ctrl, OfficerRole.DIRECTOR, corr=ctrl.home,
+                corr = ctrl.home if not noisy or rng.random() < 0.6 else address
+                b.appoint_person(c, ctrl, OfficerRole.DIRECTOR, corr=corr,
                                  variant_prob=variant_prob)
                 directors.append(ctrl)
         if nominee_dobs:

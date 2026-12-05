@@ -5,8 +5,9 @@ import pytest
 
 from ringdetect.config import load_config
 from ringdetect.models import OfficerKind, OfficerRole
+from ringdetect.normalize.names import load_lexicon
 from ringdetect.normalize.people import parse_ch_name
-from ringdetect.synth.generator import generate, load_lexicon
+from ringdetect.synth.generator import generate
 
 CH_INDIVIDUAL = re.compile(r"^[A-Z][A-Z' \-]*, [A-Z]")
 
@@ -58,8 +59,13 @@ def test_ring_mix_and_sizes(pool):
     cfg = load_config().synth
     diff = Counter(r.difficulty for r in labels.rings)
     assert sum(diff.values()) == 12 and set(diff) == {"easy", "medium", "hard"}
+    normal = [r for r in labels.rings if len(r.company_numbers) <= cfg.ring_size.max]
+    big = [r for r in labels.rings if len(r.company_numbers) > cfg.ring_size.max]
+    assert len(big) == cfg.long_tail_rings
+    assert all(cfg.long_tail_size.min <= len(r.company_numbers) <= cfg.long_tail_size.max
+               for r in big)
+    assert all(cfg.ring_size.min <= len(r.company_numbers) for r in normal)
     for r in labels.rings:
-        assert cfg.ring_size.min <= len(r.company_numbers) <= cfg.ring_size.max
         if r.difficulty == "hard":
             assert len(r.features) == 2
 
@@ -133,3 +139,20 @@ def test_benign_population_has_hard_negatives(pool):
 def test_benign_only_pool():
     ds, labels = _small(300, 0)
     assert labels.rings == [] and len(ds.companies) == 300
+
+
+def test_realistic_preset_density():
+    cfg = load_config()
+    s = cfg.synth_preset("realistic").model_copy(
+        update={"n_companies": 2000, "n_rings": 6, "benign_groups": 30})  # groups hit window edges
+    ds, labels = generate(s, 5, load_lexicon(cfg.paths.theme_lexicon))
+    days = Counter(c.incorporation_date for c in ds.companies)
+    assert len(days) == 4 and min(days).weekday() == 0
+    # rings, including multi-day bursts, fit inside the 4-day window
+    assert all(min(days) <= c.incorporation_date <= max(days) for c in ds.companies)
+    assert len(labels.rings) == 6
+
+
+def test_unknown_preset_is_rejected():
+    with pytest.raises(ValueError):
+        load_config().synth_preset("nope")
