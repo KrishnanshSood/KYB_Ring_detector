@@ -55,6 +55,7 @@ class SynthConfig(BaseModel):
     formation_agents: int = 15
     formation_agent_share: float = 0.35
     multi_director_share: float = 0.03
+    benign_groups: int = 10
 
     @model_validator(mode="after")
     def _check_mix(self) -> SynthConfig:

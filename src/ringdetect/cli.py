@@ -32,10 +32,65 @@ def synth(
     n_rings: int | None = typer.Option(None, help="Override synth.n_rings."),
     seed: int | None = typer.Option(None, help="Override the random seed."),
     benign_only: bool = typer.Option(False, help="Generate a pool with no planted rings."),
+    out_dir: Path | None = typer.Option(None, "--out", help="Output dir (default from config)."),
 ) -> None:
     """Generate a synthetic pool with planted fraud rings."""
-    load_config(config)
-    _not_yet("synth", 2)
+    from ringdetect.io import save_dataset
+    from ringdetect.synth.generator import generate, load_lexicon
+    from ringdetect.synth.labels import save_labels
+    from ringdetect.synth.stats import summarize
+
+    cfg = load_config(config)
+    updates = {k: v for k, v in {"n_companies": n_companies, "n_rings": n_rings}.items()
+               if v is not None}
+    if benign_only:
+        updates["n_rings"] = 0
+    synth_cfg = cfg.synth.model_copy(update=updates)
+    seed = cfg.seed if seed is None else seed
+
+    with console.status("Generating synthetic pool..."):
+        dataset, labels = generate(synth_cfg, seed, load_lexicon(cfg.paths.theme_lexicon))
+    out = out_dir or cfg.paths.synthetic_dir
+    ds_path = save_dataset(dataset, out)
+    lb_path = save_labels(labels, out)
+    _print_summary(summarize(dataset, labels))
+    console.print()
+    console.print(f"Wrote {ds_path} and {lb_path} (labels are read by `eval` only).")
+
+
+def _print_summary(s: dict) -> None:
+    from rich.table import Table
+
+    t = Table(title="Synthetic pool", show_header=False)
+    t.add_column(style="bold")
+    t.add_column()
+    rows = [
+        ("Companies", f"{s['companies']:,} ({s['benign_companies']:,} benign, "
+                      f"{s['ring_companies']:,} in rings)"),
+        ("Incorporation dates", f"{s['date_range'][0]} to {s['date_range'][1]}, "
+                                f"mean {s['per_day_mean']:.0f}/day, max {s['per_day_max']}/day"),
+        ("Officer records", f"{s['officer_records']:,}  roles {s['by_role']}"),
+        ("Officer kinds", str(s["by_kind"])),
+        ("Resigned appointments", f"{s['resigned']:,}"),
+        ("True people and entities", f"{s['distinct_entities']:,}"),
+        ("Directors on 2+ companies", f"{s['multi_company_directors']:,} of "
+                                      f"{s['individual_directors']:,} "
+                                      f"({s['multi_company_directors_benign']:,} benign)"),
+        ("Distinct raw addresses", f"{s['distinct_addresses_raw']:,}; top 15 hold "
+                                   f"{s['top15_address_share']:.0%} of companies"),
+        ("Benign look-alike groups", f"{s['benign_groups']} groups, "
+                                     f"{s['benign_group_companies']} companies"),
+        ("Rings", f"{s['rings']}  {s['rings_by_difficulty']}"),
+    ]
+    if s["ring_size"]:
+        lo, mean, hi = s["ring_size"]
+        rows.append(("Ring size", f"min {lo}, mean {mean:.1f}, max {hi}"))
+        rows.append(("Planted features", str(s["feature_counts"])))
+    for r in rows:
+        t.add_row(*r)
+    console.print(t)
+    for diff, (rid, feats, names) in s["ring_examples"].items():
+        console.print(f"[bold]{diff}[/bold] {rid} {feats}: {', '.join(names)}")
 
 
 @app.command()

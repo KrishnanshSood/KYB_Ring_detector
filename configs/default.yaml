@@ -32,7 +32,7 @@ thresholds:
   edge_min_weight: 0.5         # graph edges below this are pruned before clustering
 
 synth:
-  n_companies: 10000
+  n_companies: 10000          # benign background size; ring companies are added on top
   n_rings: 20
   difficulty_mix: { easy: 0.35, medium: 0.35, hard: 0.30 }
   ring_size: { min: 4, max: 12 }
@@ -41,3 +41,4 @@ synth:
   formation_agents: 15         # number of shared formation-agent addresses in the benign pool
   formation_agent_share: 0.35  # fraction of benign companies registered at one of them
   multi_director_share: 0.03   # fraction of benign people who direct 2+ companies
+  benign_groups: 10            # legitimate corporate groups that look like rings (hard negatives)
