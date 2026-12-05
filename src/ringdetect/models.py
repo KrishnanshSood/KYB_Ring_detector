@@ -1,8 +1,9 @@
 """Core data model.
 
 Shapes follow what the Companies House API returns so that real and synthetic
-data share one pipeline. Fields marked "evaluation only" carry synthetic ground
-truth and must never be read by detection code.
+data share one pipeline. Synthetic ground truth (which ring a company belongs to,
+which real person an officer record is) is deliberately NOT on these models: it
+lives in data/synthetic/labels.json and only ringdetect.evaluate reads it.
 """
 
 from __future__ import annotations
@@ -46,9 +47,6 @@ class Company(BaseModel):
     sic_codes: list[str] = Field(default_factory=list)
     registered_office_address: Address = Field(default_factory=Address)
 
-    # Evaluation only: id of the planted ring, None for benign companies.
-    ring_id: str | None = Field(default=None, exclude=False, repr=False)
-
 
 class OfficerRole(StrEnum):
     DIRECTOR = "director"
@@ -57,9 +55,27 @@ class OfficerRole(StrEnum):
     OTHER = "other"
 
 
+class OfficerKind(StrEnum):
+    INDIVIDUAL = "individual"
+    CORPORATE = "corporate"        # a company acting as officer or PSC
+    LEGAL_PERSON = "legal_person"  # e.g. a government body or trust with no company number
+
+
 class Officer(BaseModel):
+    """One appointment record: a person or entity in one role at one company.
+
+    officer_id identifies the record, not the human or entity behind it. Linking
+    records that belong to the same person is entity resolution's job
+    (normalize/people.py).
+
+    name follows Companies House: individuals are "SURNAME, Forename Middle";
+    corporate and legal-person officers carry their registered name.
+    """
+
+    officer_id: str
     name: str
     role: OfficerRole = OfficerRole.DIRECTOR
+    officer_kind: OfficerKind = OfficerKind.INDIVIDUAL
     # UK public data exposes month and year of birth only, never the day.
     dob_month: int | None = Field(default=None, ge=1, le=12)
     dob_year: int | None = Field(default=None, ge=1900, le=2100)
@@ -67,10 +83,15 @@ class Officer(BaseModel):
     country_of_residence: str | None = None
     correspondence_address: Address = Field(default_factory=Address)
     appointed_on: date | None = None
+    resigned_on: date | None = None
     company_number: str
+    # Corporate officers only.
+    registration_number: str | None = None
+    place_registered: str | None = None
 
-    # Evaluation only: true identity of a synthetic person, used to test entity resolution.
-    true_person_id: str | None = Field(default=None, repr=False)
+    @property
+    def is_active(self) -> bool:
+        return self.resigned_on is None
 
 
 class Evidence(BaseModel):

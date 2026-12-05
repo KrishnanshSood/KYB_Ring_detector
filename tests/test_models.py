@@ -4,7 +4,15 @@ import pytest
 from pydantic import ValidationError
 
 from ringdetect.config import SIGNALS, load_config
-from ringdetect.models import Address, Cluster, Company, Evidence, Officer
+from ringdetect.models import (
+    Address,
+    Cluster,
+    Company,
+    Evidence,
+    Officer,
+    OfficerKind,
+    OfficerRole,
+)
 
 
 def test_address_one_line_skips_blanks():
@@ -12,16 +20,24 @@ def test_address_one_line_skips_blanks():
     assert a.one_line() == "12, Example Street, London"
 
 
-def test_company_defaults_and_hidden_ring_id():
-    c = Company(company_number="00000001", name="Eiffel Holdings Ltd",
+def test_company_defaults():
+    c = Company(company_number="00000001", name="EIFFEL HOLDINGS LTD",
                 incorporation_date=date(2026, 11, 14))
-    assert c.ring_id is None
-    assert "ring_id" not in repr(c)
+    assert c.status == "active" and c.sic_codes == []
 
 
 def test_officer_dob_month_range():
     with pytest.raises(ValidationError):
-        Officer(name="A Person", company_number="1", dob_month=13, dob_year=1980)
+        Officer(officer_id="x", name="PERSON, A", company_number="1", dob_month=13,
+                dob_year=1980)
+
+
+def test_officer_kind_and_resignation():
+    o = Officer(officer_id="x", name="SHELL HOLDINGS LTD", company_number="1",
+                officer_kind=OfficerKind.CORPORATE, role=OfficerRole.PSC,
+                registration_number="AB12345", resigned_on=date(2026, 12, 1))
+    assert not o.is_active
+    assert o.officer_kind == "corporate"
 
 
 def test_evidence_score_bounds_and_messages():
