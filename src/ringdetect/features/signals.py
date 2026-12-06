@@ -477,8 +477,8 @@ UK_REGISTRIES = frozenset({"england and wales", "england", "wales", "scotland",
                            "uk companies house", "registrar of companies for england and wales",
                            "registrar of companies for scotland",
                            "registrar of companies for northern ireland"})
-_UK_WORDS = re.compile(r"(england|wales|scotland|northern ireland|united kingdom|"
-                       r"companies house)")
+_UK_WORDS = re.compile(r"\b(england|wales|scotland|northern ireland|united kingdom|"
+                       r"companies house)\b")
 
 
 def _norm_place(place: str) -> str:
