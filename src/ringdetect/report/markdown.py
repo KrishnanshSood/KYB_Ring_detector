@@ -18,6 +18,47 @@ FP_LABELS = {
 }
 
 
+def load_previous(eval_dir: Path) -> dict[str, dict]:
+    """Results of the previous detector on the same seeds, kept for a before/after table."""
+    return load_results(eval_dir / "previous")
+
+
+def _comparison(results: dict[str, dict], previous: dict[str, dict]) -> list[str]:
+    if not previous:
+        return []
+    label = next(iter(previous.values())).get("label", "previous detector")
+    rows = []
+    for preset, r in results.items():
+        old = previous.get(preset)
+        if not old:
+            continue
+        for name, key in (("rings found", None), ("precision", "precision"),
+                          ("recall", "recall"), ("F1", "f1")):
+            o, n = old["overall"], r["overall"]
+            if key is None:
+                rows.append([preset, name, f"{o['true_positives']}/{o['rings']}",
+                             f"{n['true_positives']}/{n['rings']}"])
+            else:
+                rows.append([preset, name, _f(o[key]), _f(n[key])])
+        for d in DIFFICULTIES:
+            fo, to = old["overall"]["recall_by_difficulty"].get(d, [0, 0])
+            fn, tn = r["overall"]["recall_by_difficulty"].get(d, [0, 0])
+            rows.append([preset, f"{d} rings", f"{fo}/{to}", f"{fn}/{tn}"])
+        fo = old["overall"]["flagged"] - old["overall"]["true_positives"]
+        fn = r["overall"]["flagged"] - r["overall"]["true_positives"]
+        rows.append([preset, "false positives", str(fo), str(fn)])
+        rows.append([preset, "flagged in the clean pool",
+                     str(old["benign_only"]["flagged_clusters"]),
+                     str(r["benign_only"]["flagged_clusters"])])
+    trims = "; ".join(f"{p}: {r['trimmed']['clusters']} flagged clusters trimmed "
+                      f"({r['trimmed']['companies']} companies removed)"
+                      for p, r in results.items() if "trimmed" in r)
+    return ["## Before and after the last detector change", "",
+            f"Same held-out pools, scored by the {label} and by the current detector.", "",
+            *_table(["preset", "measure", "before", "after"], rows), "",
+            *([f"Boundary trimming on these pools: {trims}."] if trims else []), ""]
+
+
 def load_results(eval_dir: Path) -> dict[str, dict]:
     if not eval_dir.exists():
         return {}
@@ -231,6 +272,7 @@ def write_synthetic_eval(results: dict[str, dict], cfg: Config, path: Path,
         "Every number below comes from pools generated fresh from held-out seeds, "
         "with ground truth read only from `labels.json`.",
         "",
+        *_comparison(results, load_previous(path.parent / "eval")),
         "## Setup",
         "",
         f"- Held-out seeds: {seeds} (one pool per seed, per preset), plus one pool with no "
@@ -314,6 +356,12 @@ def write_synthetic_eval(results: dict[str, dict], cfg: Config, path: Path,
         "the larger one was later dropped because other clusters had claimed half of it, "
         "the tight group was lost. Absorbed candidates are now a fallback pass in "
         "selection. This fixes a defect; it does not tune a weight or threshold.",
+        "- Seeds 501 to 503 (clean pool 601) produced the milestone 5 report. Its misses "
+        "included rings found inside larger clusters, which led to boundary trimming (a "
+        "member must take part in a shared officer, shared address, birth pattern or name "
+        "theme) and a stricter rule for joining flagged pieces (the shared person or "
+        "address must be on half of each). Those seeds were retired as well; the before "
+        "and after table above scores fresh seeds with both detectors.",
         "- Fixes made on dev seeds before the held-out run, each general rather than "
         "seed-specific: one shared individual with no other strong signal counts at half "
         "weight (serial directors); flagged pieces of one network are merged when they "

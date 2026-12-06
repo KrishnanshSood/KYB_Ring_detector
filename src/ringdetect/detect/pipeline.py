@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -59,21 +60,73 @@ def select(scored: list[Cluster], ctx: PoolContext, cfg: Config,
     run(scored)
     run(fallbacks or [])
     chosen = merge_linked(chosen, ctx, cfg, disabled)
+    chosen = [trim_boundary(c, ctx, cfg, disabled) for c in chosen]
     chosen.sort(key=lambda x: (-x.score, -x.size, x.company_numbers[0]))
     for i, c in enumerate(chosen, 1):
         c.cluster_id = f"C{i:04d}"
     return chosen
 
 
+# Signals that tie specific members together. Burst and SIC describe the population
+# (on a busy day a quarter of the pool shares the date), so they do not hold a member
+# in a cluster on their own.
+LINKING_SIGNALS = ("shared_officers", "shared_address", "birth_pattern", "name_theme")
+
+
+def supporters(c: Cluster) -> set[str]:
+    """Members that take part in at least one linking signal adding to the score.
+
+    In a cluster found by a theme block every member carries the theme by
+    construction, so there the name evidence does not count as a tie either.
+    """
+    out: set[str] = set()
+    for e in c.evidence:
+        if e.signal not in LINKING_SIGNALS or e.contribution <= 0:
+            continue
+        if e.signal == "name_theme" and e.details.get("mode") == "theme_block":
+            continue
+        out.update(e.details.get("members", []))
+    return out
+
+
+def trim_boundary(c: Cluster, ctx: PoolContext, cfg: Config,
+                  disabled: frozenset[str], rounds: int = 3) -> Cluster:
+    """Drop members that no linking signal involves, then rescore.
+
+    Candidate generation can pull in neighbours (companies on the same busy day, or
+    with a theme word, next to a real group). If the cluster clears the flag
+    threshold without them, it is reported without them and they are listed as
+    trimmed. Applied to every selected cluster: an unflagged one can clear the
+    threshold once its unrelated members are gone. Otherwise the cluster is
+    returned unchanged.
+    """
+    th = cfg.thresholds.flag_score
+    cur = c
+    for _ in range(rounds):
+        support = supporters(cur)
+        keep = [m for m in cur.company_numbers if m in support]
+        drop = [m for m in cur.company_numbers if m not in support]
+        if not drop or len(keep) < cfg.thresholds.min_cluster_size:
+            break
+        new = score_cluster(cur.cluster_id, keep, cur.sources, ctx, cfg, disabled)
+        if new.score < th:
+            break
+        new.flagged = len(keep) >= cfg.thresholds.min_cluster_size
+        new.trimmed = sorted(cur.trimmed + drop)
+        cur = new
+    return cur
+
+
 def _anchors(c: Cluster, ctx: PoolContext) -> set[str]:
-    """Shared people/owners and shared low-volume registered addresses of a cluster."""
-    out = set()
+    """People/owners and low-volume registered addresses on at least half the cluster."""
+    counts: Counter[str] = Counter()
     for cn in c.company_numbers:
-        out.update(f"e:{e}" for e in ctx.company_entities(cn))
+        counts.update(f"e:{e}" for e in ctx.company_entities(cn))
         gid = ctx.group_of[cn]
         if not ctx.address_groups[gid].high_volume:
-            out.add(f"a:{gid}")
-    return out
+            counts[f"a:{gid}"] += 1
+    need = max(2, c.size / 2)
+    return {a for a, k in counts.items() if k >= need}
 
 
 def merge_linked(chosen: list[Cluster], ctx: PoolContext, cfg: Config,
@@ -81,9 +134,9 @@ def merge_linked(chosen: list[Cluster], ctx: PoolContext, cfg: Config,
     """Join flagged clusters that share a person, corporate owner or low-volume address.
 
     Selection prefers the best-looking slice of a network, so a long ring run by
-    one controller can come out as several themed pieces. If the union of two
-    flagged pieces still scores above the flag threshold it is reported as one
-    cluster, with the sources of both.
+    one controller can come out as several themed pieces. Two flagged pieces are
+    joined when the same anchor is on at least half of each (one incidental shared
+    company is not enough) and the union still scores above the flag threshold.
     """
     th = cfg.thresholds.flag_score
     out = list(chosen)

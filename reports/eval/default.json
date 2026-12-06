@@ -1,54 +1,57 @@
 {
  "preset": "default",
  "seeds": [
-  501,
-  502,
-  503
+  701,
+  702,
+  703,
+  704,
+  705,
+  706
  ],
  "companies_per_pool": 10000,
  "pool_days": 30,
  "threshold": 2.5,
  "overall": {
   "threshold": 2.5,
-  "flagged": 52,
-  "true_positives": 50,
-  "rings": 60,
-  "precision": 0.9615384615384616,
-  "recall": 0.8333333333333334,
-  "f1": 0.8928571428571429,
+  "flagged": 121,
+  "true_positives": 106,
+  "rings": 120,
+  "precision": 0.8760330578512396,
+  "recall": 0.8833333333333333,
+  "f1": 0.8796680497925311,
   "recall_by_difficulty": {
    "easy": [
-    21,
-    21
+    42,
+    42
    ],
    "medium": [
-    21,
-    21
+    42,
+    42
    ],
    "hard": [
-    8,
-    18
+    22,
+    36
    ]
   },
   "false_positives": {
-   "benign_group": 0,
+   "benign_group": 9,
    "ring_fragment": 0,
    "duplicate": 0,
-   "other": 2
+   "other": 6
   },
-  "company_precision": 0.9778853183142676,
-  "company_recall": 0.8364304452204615,
-  "company_f1": 0.9016435491676739
+  "company_precision": 0.9220146447898158,
+  "company_recall": 0.8335722559886981,
+  "company_f1": 0.8755656893671795
  },
  "per_seed": [
   {
    "threshold": 2.5,
-   "flagged": 16,
-   "true_positives": 16,
+   "flagged": 19,
+   "true_positives": 17,
    "rings": 20,
-   "precision": 1.0,
-   "recall": 0.8,
-   "f1": 0.888888888888889,
+   "precision": 0.8947368421052632,
+   "recall": 0.85,
+   "f1": 0.8717948717948718,
    "recall_by_difficulty": {
     "easy": [
      7,
@@ -59,19 +62,19 @@
      7
     ],
     "hard": [
-     2,
+     3,
      6
     ]
    },
    "false_positives": {
-    "benign_group": 0,
+    "benign_group": 1,
     "ring_fragment": 0,
     "duplicate": 0,
-    "other": 0
+    "other": 1
    },
-   "company_precision": 0.9847715736040609,
-   "company_recall": 0.8290598290598291,
-   "company_f1": 0.9002320185614849
+   "company_precision": 0.9347826086956522,
+   "company_recall": 0.8958333333333334,
+   "company_f1": 0.9148936170212766
   },
   {
    "threshold": 2.5,
@@ -96,23 +99,55 @@
     ]
    },
    "false_positives": {
-    "benign_group": 0,
+    "benign_group": 1,
+    "ring_fragment": 0,
+    "duplicate": 0,
+    "other": 0
+   },
+   "company_precision": 0.9657142857142857,
+   "company_recall": 0.8894736842105263,
+   "company_f1": 0.926027397260274
+  },
+  {
+   "threshold": 2.5,
+   "flagged": 21,
+   "true_positives": 19,
+   "rings": 20,
+   "precision": 0.9047619047619048,
+   "recall": 0.95,
+   "f1": 0.9268292682926829,
+   "recall_by_difficulty": {
+    "easy": [
+     7,
+     7
+    ],
+    "medium": [
+     7,
+     7
+    ],
+    "hard": [
+     5,
+     6
+    ]
+   },
+   "false_positives": {
+    "benign_group": 1,
     "ring_fragment": 0,
     "duplicate": 0,
     "other": 1
    },
-   "company_precision": 0.9764705882352941,
-   "company_recall": 0.8556701030927835,
-   "company_f1": 0.9120879120879121
+   "company_precision": 0.9384615384615385,
+   "company_recall": 0.9432989690721649,
+   "company_f1": 0.9408740359897172
   },
   {
    "threshold": 2.5,
-   "flagged": 17,
+   "flagged": 21,
    "true_positives": 16,
    "rings": 20,
-   "precision": 0.9411764705882353,
+   "precision": 0.7619047619047619,
    "recall": 0.8,
-   "f1": 0.8648648648648648,
+   "f1": 0.7804878048780488,
    "recall_by_difficulty": {
     "easy": [
      7,
@@ -128,165 +163,228 @@
     ]
    },
    "false_positives": {
-    "benign_group": 0,
+    "benign_group": 1,
     "ring_fragment": 0,
     "duplicate": 0,
-    "other": 1
+    "other": 4
    },
-   "company_precision": 0.9724137931034482,
-   "company_recall": 0.8245614035087719,
-   "company_f1": 0.8924050632911392
+   "company_precision": 0.8607594936708861,
+   "company_recall": 0.6834170854271356,
+   "company_f1": 0.761904761904762
+  },
+  {
+   "threshold": 2.5,
+   "flagged": 20,
+   "true_positives": 18,
+   "rings": 20,
+   "precision": 0.9,
+   "recall": 0.9,
+   "f1": 0.9,
+   "recall_by_difficulty": {
+    "easy": [
+     7,
+     7
+    ],
+    "medium": [
+     7,
+     7
+    ],
+    "hard": [
+     4,
+     6
+    ]
+   },
+   "false_positives": {
+    "benign_group": 2,
+    "ring_fragment": 0,
+    "duplicate": 0,
+    "other": 0
+   },
+   "company_precision": 0.9248554913294798,
+   "company_recall": 0.8121827411167513,
+   "company_f1": 0.8648648648648649
+  },
+  {
+   "threshold": 2.5,
+   "flagged": 21,
+   "true_positives": 18,
+   "rings": 20,
+   "precision": 0.8571428571428571,
+   "recall": 0.9,
+   "f1": 0.8780487804878048,
+   "recall_by_difficulty": {
+    "easy": [
+     7,
+     7
+    ],
+    "medium": [
+     7,
+     7
+    ],
+    "hard": [
+     4,
+     6
+    ]
+   },
+   "false_positives": {
+    "benign_group": 3,
+    "ring_fragment": 0,
+    "duplicate": 0,
+    "other": 0
+   },
+   "company_precision": 0.9075144508670521,
+   "company_recall": 0.7772277227722773,
+   "company_f1": 0.8373333333333334
   }
  ],
  "pr_curve": [
   {
    "threshold": 0.5,
-   "precision": 0.13730569948186527,
-   "recall": 0.8833333333333333,
-   "f1": 0.23766816143497754,
-   "flagged": 386,
-   "true_positives": 53,
-   "rings": 60
+   "precision": 0.13695395513577333,
+   "recall": 0.9666666666666667,
+   "f1": 0.23991726990692863,
+   "flagged": 847,
+   "true_positives": 116,
+   "rings": 120
   },
   {
    "threshold": 1.0,
-   "precision": 0.15680473372781065,
-   "recall": 0.8833333333333333,
-   "f1": 0.2663316582914573,
-   "flagged": 338,
-   "true_positives": 53,
-   "rings": 60
+   "precision": 0.16246498599439776,
+   "recall": 0.9666666666666667,
+   "f1": 0.27817745803357313,
+   "flagged": 714,
+   "true_positives": 116,
+   "rings": 120
   },
   {
    "threshold": 1.5,
-   "precision": 0.5760869565217391,
-   "recall": 0.8833333333333333,
-   "f1": 0.6973684210526314,
-   "flagged": 92,
-   "true_positives": 53,
-   "rings": 60
+   "precision": 0.58,
+   "recall": 0.9666666666666667,
+   "f1": 0.725,
+   "flagged": 200,
+   "true_positives": 116,
+   "rings": 120
   },
   {
    "threshold": 2.0,
-   "precision": 0.7352941176470589,
-   "recall": 0.8333333333333334,
-   "f1": 0.78125,
-   "flagged": 68,
-   "true_positives": 50,
-   "rings": 60
+   "precision": 0.70625,
+   "recall": 0.9416666666666667,
+   "f1": 0.8071428571428572,
+   "flagged": 160,
+   "true_positives": 113,
+   "rings": 120
   },
   {
    "threshold": 2.5,
-   "precision": 0.9615384615384616,
-   "recall": 0.8333333333333334,
-   "f1": 0.8928571428571429,
-   "flagged": 52,
-   "true_positives": 50,
-   "rings": 60
+   "precision": 0.8760330578512396,
+   "recall": 0.8833333333333333,
+   "f1": 0.8796680497925311,
+   "flagged": 121,
+   "true_positives": 106,
+   "rings": 120
   },
   {
    "threshold": 3.0,
-   "precision": 1.0,
+   "precision": 0.9896907216494846,
    "recall": 0.8,
-   "f1": 0.888888888888889,
-   "flagged": 48,
-   "true_positives": 48,
-   "rings": 60
+   "f1": 0.8847926267281107,
+   "flagged": 97,
+   "true_positives": 96,
+   "rings": 120
   },
   {
    "threshold": 3.5,
-   "precision": 1.0,
-   "recall": 0.7,
-   "f1": 0.8235294117647058,
-   "flagged": 42,
-   "true_positives": 42,
-   "rings": 60
+   "precision": 0.9883720930232558,
+   "recall": 0.7083333333333334,
+   "f1": 0.8252427184466019,
+   "flagged": 86,
+   "true_positives": 85,
+   "rings": 120
   },
   {
    "threshold": 4.0,
    "precision": 1.0,
-   "recall": 0.7,
-   "f1": 0.8235294117647058,
-   "flagged": 42,
-   "true_positives": 42,
-   "rings": 60
+   "recall": 0.6833333333333333,
+   "f1": 0.8118811881188119,
+   "flagged": 82,
+   "true_positives": 82,
+   "rings": 120
   },
   {
    "threshold": 4.5,
    "precision": 1.0,
-   "recall": 0.6833333333333333,
-   "f1": 0.8118811881188119,
-   "flagged": 41,
-   "true_positives": 41,
-   "rings": 60
+   "recall": 0.6416666666666667,
+   "f1": 0.7817258883248732,
+   "flagged": 77,
+   "true_positives": 77,
+   "rings": 120
   },
   {
    "threshold": 5.0,
    "precision": 1.0,
-   "recall": 0.6333333333333333,
-   "f1": 0.7755102040816326,
-   "flagged": 38,
-   "true_positives": 38,
-   "rings": 60
+   "recall": 0.6083333333333333,
+   "f1": 0.7564766839378237,
+   "flagged": 73,
+   "true_positives": 73,
+   "rings": 120
   },
   {
    "threshold": 5.5,
    "precision": 1.0,
-   "recall": 0.6166666666666667,
-   "f1": 0.7628865979381444,
-   "flagged": 37,
-   "true_positives": 37,
-   "rings": 60
+   "recall": 0.55,
+   "f1": 0.7096774193548387,
+   "flagged": 66,
+   "true_positives": 66,
+   "rings": 120
   },
   {
    "threshold": 6.0,
    "precision": 1.0,
-   "recall": 0.36666666666666664,
-   "f1": 0.5365853658536585,
-   "flagged": 22,
-   "true_positives": 22,
-   "rings": 60
+   "recall": 0.4,
+   "f1": 0.5714285714285715,
+   "flagged": 48,
+   "true_positives": 48,
+   "rings": 120
   },
   {
    "threshold": 6.5,
    "precision": 1.0,
-   "recall": 0.25,
-   "f1": 0.4,
-   "flagged": 15,
-   "true_positives": 15,
-   "rings": 60
+   "recall": 0.3416666666666667,
+   "f1": 0.5093167701863354,
+   "flagged": 41,
+   "true_positives": 41,
+   "rings": 120
   },
   {
    "threshold": 7.0,
    "precision": 1.0,
-   "recall": 0.18333333333333332,
-   "f1": 0.30985915492957744,
-   "flagged": 11,
-   "true_positives": 11,
-   "rings": 60
+   "recall": 0.24166666666666667,
+   "f1": 0.38926174496644295,
+   "flagged": 29,
+   "true_positives": 29,
+   "rings": 120
   }
  ],
  "benign_only": {
-  "seed": 601,
+  "seed": 801,
   "companies": 10000,
   "flagged_clusters": 1,
-  "flagged_companies": 6,
+  "flagged_companies": 4,
   "by_type": {
    "benign_group": 1
   }
  },
- "seconds_per_pool": 7.847954766669621,
  "examples": [
   {
    "kind": "easy",
-   "score": 7.8,
-   "size": 8,
+   "score": 7.585,
+   "size": 6,
    "names": [
-    "TRAFALGAR VENTURES LIMITED",
-    "GIZA VENTURES LTD",
-    "WINDSOR VENTURES LIMITED",
-    "MAHAL VENTURES LIMITED",
-    "EVEREST VENTURES LIMITED"
+    "MONTMARTRE CAPITAL LTD",
+    "PYRAMID CAPITAL LTD",
+    "BUCKINGHAM CAPITAL LTD",
+    "LOUVRE CAPITAL LTD",
+    "CITADEL CAPITAL LIMITED"
    ],
    "evidence": [
     {
@@ -295,7 +393,8 @@
      "weight": 2.0,
      "contribution": 2.0,
      "messages": [
-      "Corporate owner NORTHERN MEADOW HOLDINGS LTD, registered in Marshall Islands, no. XM1QMKE is PSC of 8 of 8 companies"
+      "ROBINSON, Nicholas, born 2003-10 is director of 6 of 6 companies",
+      "Corporate owner QUICK EAGLE HOLDINGS LTD, registered in British Virgin Islands, no. AL919GV is PSC of 6 of 6 companies"
      ]
     },
     {
@@ -304,16 +403,7 @@
      "weight": 1.5,
      "contribution": 1.5,
      "messages": [
-      "8 of 8 names follow the template \"<X> VENTURES\"; pool base rate 1.4%, lift 73x"
-     ]
-    },
-    {
-     "signal": "birth_pattern",
-     "score": 1.0,
-     "weight": 1.5,
-     "contribution": 1.5,
-     "messages": [
-      "8 of 8 different people were born in 1973-02"
+      "6 of 6 names follow the template \"<X> CAPITAL\"; pool base rate 0.82%, lift 121x"
      ]
     },
     {
@@ -322,7 +412,16 @@
      "weight": 1.5,
      "contribution": 1.5,
      "messages": [
-      "8 of 8 companies share registered office Suite 1, Cedar Exchange Clifton Road, E8 7ZR"
+      "6 of 6 companies share registered office Suite 17, Prospect Exchange Salisbury Road, N16 4PY"
+     ]
+    },
+    {
+     "signal": "birth_pattern",
+     "score": 0.857,
+     "weight": 1.5,
+     "contribution": 1.285,
+     "messages": [
+      "6 of 7 different people were born in 1996-01"
      ]
     },
     {
@@ -331,7 +430,7 @@
      "weight": 1.0,
      "contribution": 1.0,
      "messages": [
-      "8 of 8 companies incorporated on 2026-11-18 (that day holds 3.8% of the pool)"
+      "6 of 6 companies incorporated on 2026-11-02 (that day holds 3.9% of the pool)"
      ]
     },
     {
@@ -340,58 +439,60 @@
      "weight": 0.3,
      "contribution": 0.3,
      "messages": [
-      "8 of 8 companies have the identical generic SIC code 70229 (pool share 7.1%)"
+      "6 of 6 companies have the identical generic SIC code 82990 (pool share 5.9%)"
      ]
     }
    ]
   },
   {
    "kind": "medium",
-   "score": 6.471,
-   "size": 11,
+   "score": 6.722,
+   "size": 8,
    "names": [
-    "AMAZON INTERNATIONAL LTD",
-    "PEARL TRADING LIMITED",
-    "AVON INTERNATIONAL LTD",
-    "MEKONG TRADING LTD",
-    "JASPER INTERNATIONAL LIMITED"
+    "AMETHYST SOLUTIONS LIMITED",
+    "PICCHU LOGISTICS LTD",
+    "DIAMOND SOLUTIONS LTD",
+    "NIAGARA SOLUTIONS LIMITED",
+    "ACROPOLIS LOGISTICS LTD"
    ],
    "evidence": [
     {
      "signal": "shared_officers",
-     "score": 0.818,
+     "score": 0.9,
      "weight": 2.0,
-     "contribution": 1.636,
+     "contribution": 1.8,
      "messages": [
-      "BENNETT, Ian Mark, born 1986-02 is director/psc of 9 of 11 companies; 4 spellings resolved to one person, confidence 1.00"
-     ]
-    },
-    {
-     "signal": "birth_pattern",
-     "score": 0.917,
-     "weight": 1.5,
-     "contribution": 1.376,
-     "messages": [
-      "11 of 12 people born in consecutive months, 1975-02 to 1975-12"
-     ]
-    },
-    {
-     "signal": "name_theme",
-     "score": 0.909,
-     "weight": 1.5,
-     "contribution": 1.364,
-     "messages": [
-      "10 of 11 names use gems and rivers words (AMAZON, AVON, DIAMOND, EMERALD, MEKONG, OPAL); pool base rate 1.7%, lift 54x"
+      "Corporate owner WESTERN FALCON HOLDINGS LTD, registered in Marshall Islands, no. V46XKPK is PSC of 7 of 8 companies; 2 spellings",
+      "MITCHELL, Fiona V, born 1986-11 is director of 6 of 8 companies; 2 spellings resolved to one person, confidence 1.00",
+      "DAVIS, Stuart Jack, born 1997-04 is director/psc of 6 of 8 companies; 4 spellings resolved to one person, confidence 1.00"
      ]
     },
     {
      "signal": "shared_address",
-     "score": 0.818,
+     "score": 0.9,
      "weight": 1.5,
-     "contribution": 1.227,
+     "contribution": 1.35,
      "messages": [
-      "5 of 11 companies share registered office Unit 2, Beech Exchange Stanley Street, BD7 2XS (written 4 different ways, normalised)",
-      "5 of 11 companies share registered office 217 Brook Lane, NW14 8XQ"
+      "4 of 8 companies share registered office 47 Church Road, L17 3WB (written 2 different ways, normalised)",
+      "4 of 8 companies share registered office 227 Manor Close, CF17 1EE (written 3 different ways, normalised)"
+     ]
+    },
+    {
+     "signal": "name_theme",
+     "score": 0.875,
+     "weight": 1.5,
+     "contribution": 1.312,
+     "messages": [
+      "7 of 8 names use gems and landmarks words (ACROPOLIS, AMETHYST, BUCKINGHAM, DIAMOND, NIAGARA, OPAL); pool base rate 1.6%, lift 55x"
+     ]
+    },
+    {
+     "signal": "birth_pattern",
+     "score": 0.8,
+     "weight": 1.5,
+     "contribution": 1.2,
+     "messages": [
+      "8 of 10 people born in consecutive months, 1987-04 to 1987-11"
      ]
     },
     {
@@ -400,31 +501,63 @@
      "weight": 1.0,
      "contribution": 0.8,
      "messages": [
-      "7 of 11 companies incorporated on 2026-11-17 (that day holds 4.1% of the pool)",
-      "11 of 11 incorporated between 2026-11-17 and 2026-11-19 (3-day window holds 12% of the pool)"
+      "6 of 8 companies incorporated on 2026-11-19 (that day holds 4.2% of the pool)",
+      "8 of 8 incorporated between 2026-11-18 and 2026-11-20 (3-day window holds 12% of the pool)"
      ]
     },
     {
      "signal": "sic_homogeneity",
-     "score": 0.225,
+     "score": 0.866,
      "weight": 0.3,
-     "contribution": 0.068,
+     "contribution": 0.26,
      "messages": [
-      "3 of 11 companies have the identical generic SIC code 82990 (pool share 6.2%)"
+      "7 of 8 companies have the identical generic SIC code 70229 (pool share 6.6%)"
      ]
     }
    ]
   },
   {
    "kind": "hard",
-   "score": 3.227,
-   "size": 10,
+   "score": 3.0,
+   "size": 5,
    "names": [
-    "CEDAR INVESTMENTS LIMITED",
-    "STANDEN TAXIS LTD",
-    "STEPHENSON BARBERS LTD",
-    "ANCHOR TRANSPORT LIMITED",
-    "XUG TRAVEL LTD"
+    "TIGRIS BEAUTY LTD",
+    "TYNE MEDIA LIMITED",
+    "RHINE ARCHITECTS LTD",
+    "NEW DANUBE LIMITED",
+    "SEVERN CATERING LTD"
+   ],
+   "evidence": [
+    {
+     "signal": "name_theme",
+     "score": 1.0,
+     "weight": 1.5,
+     "contribution": 1.5,
+     "messages": [
+      "5 of 5 names use rivers words (DANUBE, RHINE, SEVERN, TIGRIS, TYNE); pool base rate 0.94%, lift 106x"
+     ]
+    },
+    {
+     "signal": "shared_address",
+     "score": 1.0,
+     "weight": 1.5,
+     "contribution": 1.5,
+     "messages": [
+      "5 of 5 companies share registered office 93 Greenhill Street, N13 9NF (written 5 different ways, normalised)"
+     ]
+    }
+   ]
+  },
+  {
+   "kind": "false positive (benign_group)",
+   "score": 2.55,
+   "size": 5,
+   "names": [
+    "WAVE LETTINGS LTD",
+    "WAVE CONSTRUCTION LTD",
+    "WAVE HOMES LTD",
+    "WAVE (SOUTH) LTD",
+    "WAVE MANAGEMENT LIMITED"
    ],
    "evidence": [
     {
@@ -433,16 +566,78 @@
      "weight": 2.0,
      "contribution": 2.0,
      "messages": [
-      "WILLIS, Katarzyna Stephanie, born 1984-12 is director/psc of 10 of 10 companies; 4 spellings resolved to one person, confidence 1.00"
+      "MALSHAW, Michelle Emma, born 1979-09 is director of 5 of 5 companies",
+      "WILSON, Oliver, born 1976-04 is director of 5 of 5 companies",
+      "Corporate owner WAVE GROUP LTD, registered in England and Wales, no. 12519646 is PSC of 5 of 5 companies"
      ]
     },
     {
-     "signal": "birth_pattern",
-     "score": 0.818,
+     "signal": "shared_address",
+     "score": 1.0,
      "weight": 1.5,
-     "contribution": 1.227,
+     "contribution": 1.5,
      "messages": [
-      "9 of 11 people born in month 04 of consecutive years 1979 to 1987"
+      "5 of 5 companies share registered office Unit 9, Market House Richmond Street, M3 8SL"
+     ]
+    },
+    {
+     "signal": "incorporation_burst",
+     "score": 1.0,
+     "weight": 1.0,
+     "contribution": 1.0,
+     "messages": [
+      "5 of 5 companies incorporated on 2026-11-15 (that day holds 1.5% of the pool)"
+     ]
+    },
+    {
+     "signal": "sic_homogeneity",
+     "score": 1.0,
+     "weight": 0.3,
+     "contribution": 0.3,
+     "messages": [
+      "5 of 5 companies have the identical generic SIC code 64209 (pool share 4.4%)"
+     ]
+    },
+    {
+     "signal": "legitimate_group",
+     "score": 0.75,
+     "weight": -3.0,
+     "contribution": -2.25,
+     "messages": [
+      "5 of 5 names share the stem WAVE, which matches UK-registered parent WAVE GROUP LTD",
+      "the same 2 people direct 5 of 5 companies (not a fresh nominee per company)",
+      "looks like a legitimate group, so the score is lowered; not cleared, because a ring can imitate a group"
+     ]
+    }
+   ]
+  },
+  {
+   "kind": "false positive (other)",
+   "score": 2.506,
+   "size": 4,
+   "names": [
+    "SATURN GLOBAL LTD",
+    "PRIME FOX LTD",
+    "MALWICK BARBERS LTD",
+    "CPB KITCHENS LTD"
+   ],
+   "evidence": [
+    {
+     "signal": "shared_officers",
+     "score": 1.0,
+     "weight": 2.0,
+     "contribution": 2.0,
+     "messages": [
+      "FARNSTEAD, Natalie, born 1984-11 is director/psc of 4 of 4 companies"
+     ]
+    },
+    {
+     "signal": "incorporation_burst",
+     "score": 0.506,
+     "weight": 1.0,
+     "contribution": 0.506,
+     "messages": [
+      "3 of 4 companies incorporated on 2026-11-05 (that day holds 4.2% of the pool)"
      ]
     }
    ]
@@ -450,406 +645,613 @@
  ],
  "missed_rings": [
   {
-   "seed": 501,
-   "difficulty": "hard",
-   "size": 11,
-   "features": [
-    "name_theme",
-    "incorporation_burst"
-   ],
-   "best_cluster_overlap": 5,
-   "best_cluster_size": 6,
-   "best_cluster_score": 0.211
-  },
-  {
-   "seed": 501,
-   "difficulty": "hard",
-   "size": 11,
-   "features": [
-    "shared_officers",
-    "corporate_psc"
-   ],
-   "best_cluster_overlap": 10,
-   "best_cluster_size": 11,
-   "best_cluster_score": 1.8
-  },
-  {
-   "seed": 501,
-   "difficulty": "hard",
-   "size": 7,
-   "features": [
-    "shared_officers",
-    "corporate_psc"
-   ],
-   "best_cluster_overlap": 6,
-   "best_cluster_size": 6,
-   "best_cluster_score": 1.8
-  },
-  {
-   "seed": 501,
-   "difficulty": "hard",
-   "size": 10,
-   "features": [
-    "name_theme",
-    "birth_pattern"
-   ],
-   "best_cluster_overlap": 2,
-   "best_cluster_size": 10,
-   "best_cluster_score": 0.0
-  },
-  {
-   "seed": 502,
+   "seed": 701,
    "difficulty": "hard",
    "size": 4,
    "features": [
     "incorporation_burst",
-    "birth_pattern"
+    "corporate_psc"
    ],
-   "best_cluster_overlap": 0,
-   "best_cluster_size": 0,
-   "best_cluster_score": null
+   "best_cluster_overlap": 4,
+   "best_cluster_size": 4,
+   "best_cluster_score": 2.367
   },
   {
-   "seed": 502,
+   "seed": 701,
    "difficulty": "hard",
-   "size": 22,
-   "features": [
-    "corporate_psc",
-    "shared_officers"
-   ],
-   "best_cluster_overlap": 21,
-   "best_cluster_size": 21,
-   "best_cluster_score": 1.862
-  },
-  {
-   "seed": 503,
-   "difficulty": "hard",
-   "size": 9,
+   "size": 11,
    "features": [
     "incorporation_burst",
+    "corporate_psc"
+   ],
+   "best_cluster_overlap": 8,
+   "best_cluster_size": 10,
+   "best_cluster_score": 2.422
+  },
+  {
+   "seed": 701,
+   "difficulty": "hard",
+   "size": 4,
+   "features": [
+    "corporate_psc",
     "name_theme"
    ],
    "best_cluster_overlap": 4,
-   "best_cluster_size": 7,
-   "best_cluster_score": 0.249
+   "best_cluster_size": 4,
+   "best_cluster_score": 2.0
   },
   {
-   "seed": 503,
+   "seed": 702,
    "difficulty": "hard",
    "size": 5,
    "features": [
     "birth_pattern",
-    "incorporation_burst"
+    "name_theme"
    ],
    "best_cluster_overlap": 1,
-   "best_cluster_size": 12,
-   "best_cluster_score": 0.087
+   "best_cluster_size": 14,
+   "best_cluster_score": 0.173
   },
   {
-   "seed": 503,
+   "seed": 702,
+   "difficulty": "hard",
+   "size": 9,
+   "features": [
+    "corporate_psc",
+    "name_theme"
+   ],
+   "best_cluster_overlap": 7,
+   "best_cluster_size": 7,
+   "best_cluster_score": 2.443
+  },
+  {
+   "seed": 703,
+   "difficulty": "hard",
+   "size": 4,
+   "features": [
+    "shared_officers",
+    "corporate_psc"
+   ],
+   "best_cluster_overlap": 4,
+   "best_cluster_size": 4,
+   "best_cluster_score": 2.0
+  },
+  {
+   "seed": 704,
+   "difficulty": "hard",
+   "size": 7,
+   "features": [
+    "shared_address",
+    "name_theme"
+   ],
+   "best_cluster_overlap": 5,
+   "best_cluster_size": 5,
+   "best_cluster_score": 2.4
+  },
+  {
+   "seed": 704,
+   "difficulty": "hard",
+   "size": 36,
+   "features": [
+    "birth_pattern",
+    "shared_officers"
+   ],
+   "best_cluster_overlap": 24,
+   "best_cluster_size": 24,
+   "best_cluster_score": 1.543
+  },
+  {
+   "seed": 704,
+   "difficulty": "hard",
+   "size": 4,
+   "features": [
+    "incorporation_burst",
+    "name_theme"
+   ],
+   "best_cluster_overlap": 2,
+   "best_cluster_size": 8,
+   "best_cluster_score": 0.575
+  },
+  {
+   "seed": 704,
    "difficulty": "hard",
    "size": 11,
    "features": [
     "incorporation_burst",
     "birth_pattern"
    ],
-   "best_cluster_overlap": 0,
-   "best_cluster_size": 0,
-   "best_cluster_score": null
+   "best_cluster_overlap": 1,
+   "best_cluster_size": 5,
+   "best_cluster_score": 0.12
   },
   {
-   "seed": 503,
+   "seed": 705,
    "difficulty": "hard",
    "size": 4,
    "features": [
-    "name_theme",
-    "incorporation_burst"
+    "corporate_psc",
+    "shared_officers"
    ],
-   "best_cluster_overlap": 2,
-   "best_cluster_size": 13,
-   "best_cluster_score": 0.0
+   "best_cluster_overlap": 4,
+   "best_cluster_size": 4,
+   "best_cluster_score": 2.0
+  },
+  {
+   "seed": 705,
+   "difficulty": "hard",
+   "size": 28,
+   "features": [
+    "birth_pattern",
+    "name_theme"
+   ],
+   "best_cluster_overlap": 4,
+   "best_cluster_size": 8,
+   "best_cluster_score": 0.778
+  },
+  {
+   "seed": 706,
+   "difficulty": "hard",
+   "size": 28,
+   "features": [
+    "shared_officers",
+    "corporate_psc"
+   ],
+   "best_cluster_overlap": 27,
+   "best_cluster_size": 27,
+   "best_cluster_score": 1.85
+  },
+  {
+   "seed": 706,
+   "difficulty": "hard",
+   "size": 9,
+   "features": [
+    "corporate_psc",
+    "shared_officers"
+   ],
+   "best_cluster_overlap": 9,
+   "best_cluster_size": 9,
+   "best_cluster_score": 1.915
   }
  ],
+ "trimmed": {
+  "clusters": 0,
+  "companies": 0
+ },
  "false_positive_detail": [
   {
-   "seed": 502,
-   "kind": "other",
-   "size": 4,
-   "score": 2.663,
+   "seed": 701,
+   "kind": "benign_group",
+   "size": 5,
+   "score": 2.55,
    "signals": {
     "shared_officers": 2.0,
-    "incorporation_burst": 0.513,
-    "shared_address": 0.15
+    "shared_address": 1.5,
+    "incorporation_burst": 1.0,
+    "sic_homogeneity": 0.3,
+    "legitimate_group": -2.25
    }
   },
   {
-   "seed": 503,
+   "seed": 701,
    "kind": "other",
    "size": 4,
-   "score": 2.746,
+   "score": 2.506,
    "signals": {
     "shared_officers": 2.0,
-    "incorporation_burst": 0.521,
-    "shared_address": 0.225
+    "incorporation_burst": 0.506
+   }
+  },
+  {
+   "seed": 702,
+   "kind": "benign_group",
+   "size": 6,
+   "score": 2.55,
+   "signals": {
+    "shared_officers": 2.0,
+    "shared_address": 1.5,
+    "incorporation_burst": 1.0,
+    "sic_homogeneity": 0.3,
+    "legitimate_group": -2.25
+   }
+  },
+  {
+   "seed": 703,
+   "kind": "other",
+   "size": 8,
+   "score": 2.61,
+   "signals": {
+    "shared_officers": 1.86,
+    "birth_pattern": 0.75
+   }
+  },
+  {
+   "seed": 703,
+   "kind": "benign_group",
+   "size": 4,
+   "score": 2.55,
+   "signals": {
+    "shared_officers": 2.0,
+    "shared_address": 1.5,
+    "incorporation_burst": 1.0,
+    "sic_homogeneity": 0.3,
+    "legitimate_group": -2.25
+   }
+  },
+  {
+   "seed": 704,
+   "kind": "other",
+   "size": 3,
+   "score": 3.5,
+   "signals": {
+    "shared_officers": 2.0,
+    "name_theme": 1.5
+   }
+  },
+  {
+   "seed": 704,
+   "kind": "other",
+   "size": 3,
+   "score": 2.903,
+   "signals": {
+    "shared_officers": 2.0,
+    "incorporation_burst": 0.903
+   }
+  },
+  {
+   "seed": 704,
+   "kind": "other",
+   "size": 5,
+   "score": 2.791,
+   "signals": {
+    "shared_officers": 2.0,
+    "incorporation_burst": 0.791
+   }
+  },
+  {
+   "seed": 704,
+   "kind": "benign_group",
+   "size": 6,
+   "score": 2.55,
+   "signals": {
+    "shared_officers": 2.0,
+    "shared_address": 1.5,
+    "incorporation_burst": 1.0,
+    "sic_homogeneity": 0.3,
+    "legitimate_group": -2.25
+   }
+  },
+  {
+   "seed": 704,
+   "kind": "other",
+   "size": 4,
+   "score": 2.523,
+   "signals": {
+    "shared_officers": 2.0,
+    "incorporation_burst": 0.523
+   }
+  },
+  {
+   "seed": 705,
+   "kind": "benign_group",
+   "size": 5,
+   "score": 2.55,
+   "signals": {
+    "shared_officers": 2.0,
+    "shared_address": 1.5,
+    "incorporation_burst": 1.0,
+    "sic_homogeneity": 0.3,
+    "legitimate_group": -2.25
+   }
+  },
+  {
+   "seed": 705,
+   "kind": "benign_group",
+   "size": 4,
+   "score": 2.55,
+   "signals": {
+    "shared_officers": 2.0,
+    "shared_address": 1.5,
+    "incorporation_burst": 1.0,
+    "sic_homogeneity": 0.3,
+    "legitimate_group": -2.25
+   }
+  },
+  {
+   "seed": 706,
+   "kind": "benign_group",
+   "size": 6,
+   "score": 2.55,
+   "signals": {
+    "shared_officers": 2.0,
+    "shared_address": 1.5,
+    "incorporation_burst": 1.0,
+    "sic_homogeneity": 0.3,
+    "legitimate_group": -2.25
+   }
+  },
+  {
+   "seed": 706,
+   "kind": "benign_group",
+   "size": 5,
+   "score": 2.55,
+   "signals": {
+    "shared_officers": 2.0,
+    "shared_address": 1.5,
+    "incorporation_burst": 1.0,
+    "sic_homogeneity": 0.3,
+    "legitimate_group": -2.25
+   }
+  },
+  {
+   "seed": 706,
+   "kind": "benign_group",
+   "size": 5,
+   "score": 2.55,
+   "signals": {
+    "shared_officers": 2.0,
+    "shared_address": 1.5,
+    "incorporation_burst": 1.0,
+    "sic_homogeneity": 0.3,
+    "legitimate_group": -2.25
    }
   }
  ],
  "ablation": {
   "incorporation_burst": {
    "threshold": 2.5,
-   "flagged": 48,
-   "true_positives": 48,
-   "rings": 60,
-   "precision": 1.0,
-   "recall": 0.8,
-   "f1": 0.888888888888889,
+   "flagged": 100,
+   "true_positives": 98,
+   "rings": 120,
+   "precision": 0.98,
+   "recall": 0.8166666666666667,
+   "f1": 0.890909090909091,
    "recall_by_difficulty": {
     "easy": [
-     21,
-     21
+     42,
+     42
     ],
     "medium": [
-     21,
-     21
+     42,
+     42
     ],
     "hard": [
-     6,
-     18
+     14,
+     36
     ]
    },
    "false_positives": {
     "benign_group": 0,
     "ring_fragment": 0,
     "duplicate": 0,
-    "other": 0
+    "other": 2
    },
-   "company_precision": 0.99812734082397,
-   "company_recall": 0.8053410687702603,
-   "company_f1": 0.8914300191250387
+   "company_precision": 0.9826454373635061,
+   "company_recall": 0.772221505217289,
+   "company_f1": 0.8648176341162247
   },
   "shared_officers": {
    "threshold": 2.5,
-   "flagged": 44,
-   "true_positives": 44,
-   "rings": 60,
-   "precision": 1.0,
-   "recall": 0.7333333333333333,
-   "f1": 0.846153846153846,
+   "flagged": 87,
+   "true_positives": 86,
+   "rings": 120,
+   "precision": 0.9885057471264368,
+   "recall": 0.7166666666666667,
+   "f1": 0.8309178743961353,
    "recall_by_difficulty": {
     "easy": [
-     21,
-     21
+     42,
+     42
     ],
     "medium": [
-     20,
-     21
-    ],
-    "hard": [
-     3,
-     18
-    ]
-   },
-   "false_positives": {
-    "benign_group": 0,
-    "ring_fragment": 0,
-    "duplicate": 0,
-    "other": 0
-   },
-   "company_precision": 0.995843045843046,
-   "company_recall": 0.7553018814548929,
-   "company_f1": 0.8590518288165091
-  },
-  "name_theme": {
-   "threshold": 2.5,
-   "flagged": 52,
-   "true_positives": 50,
-   "rings": 60,
-   "precision": 0.9615384615384616,
-   "recall": 0.8333333333333334,
-   "f1": 0.8928571428571429,
-   "recall_by_difficulty": {
-    "easy": [
-     21,
-     21
-    ],
-    "medium": [
-     21,
-     21
-    ],
-    "hard": [
-     8,
-     18
-    ]
-   },
-   "false_positives": {
-    "benign_group": 0,
-    "ring_fragment": 0,
-    "duplicate": 0,
-    "other": 2
-   },
-   "company_precision": 0.9812520587368457,
-   "company_recall": 0.8364304452204615,
-   "company_f1": 0.9030720101842732
-  },
-  "birth_pattern": {
-   "threshold": 2.5,
-   "flagged": 47,
-   "true_positives": 45,
-   "rings": 60,
-   "precision": 0.9574468085106383,
-   "recall": 0.75,
-   "f1": 0.8411214953271028,
-   "recall_by_difficulty": {
-    "easy": [
-     21,
-     21
-    ],
-    "medium": [
-     21,
-     21
-    ],
-    "hard": [
-     3,
-     18
-    ]
-   },
-   "false_positives": {
-    "benign_group": 0,
-    "ring_fragment": 0,
-    "duplicate": 0,
-    "other": 2
-   },
-   "company_precision": 0.9760673327567594,
-   "company_recall": 0.7733821512985918,
-   "company_f1": 0.8629835391072286
-  },
-  "shared_address": {
-   "threshold": 2.5,
-   "flagged": 47,
-   "true_positives": 45,
-   "rings": 60,
-   "precision": 0.9574468085106383,
-   "recall": 0.75,
-   "f1": 0.8411214953271028,
-   "recall_by_difficulty": {
-    "easy": [
-     21,
-     21
-    ],
-    "medium": [
-     20,
-     21
+     40,
+     42
     ],
     "hard": [
      4,
-     18
+     36
+    ]
+   },
+   "false_positives": {
+    "benign_group": 0,
+    "ring_fragment": 1,
+    "duplicate": 0,
+    "other": 0
+   },
+   "company_precision": 0.9942678811473397,
+   "company_recall": 0.6881828278423203,
+   "company_f1": 0.8133826190862552
+  },
+  "name_theme": {
+   "threshold": 2.5,
+   "flagged": 116,
+   "true_positives": 102,
+   "rings": 120,
+   "precision": 0.8793103448275862,
+   "recall": 0.85,
+   "f1": 0.864406779661017,
+   "recall_by_difficulty": {
+    "easy": [
+     42,
+     42
+    ],
+    "medium": [
+     42,
+     42
+    ],
+    "hard": [
+     18,
+     36
+    ]
+   },
+   "false_positives": {
+    "benign_group": 9,
+    "ring_fragment": 0,
+    "duplicate": 0,
+    "other": 5
+   },
+   "company_precision": 0.9280990191575623,
+   "company_recall": 0.8131555558387985,
+   "company_f1": 0.8668334712609023
+  },
+  "birth_pattern": {
+   "threshold": 2.5,
+   "flagged": 115,
+   "true_positives": 101,
+   "rings": 120,
+   "precision": 0.8782608695652174,
+   "recall": 0.8416666666666667,
+   "f1": 0.8595744680851064,
+   "recall_by_difficulty": {
+    "easy": [
+     42,
+     42
+    ],
+    "medium": [
+     42,
+     42
+    ],
+    "hard": [
+     17,
+     36
+    ]
+   },
+   "false_positives": {
+    "benign_group": 9,
+    "ring_fragment": 0,
+    "duplicate": 0,
+    "other": 5
+   },
+   "company_precision": 0.9261641413989751,
+   "company_recall": 0.8070457639251624,
+   "company_f1": 0.862511626225263
+  },
+  "shared_address": {
+   "threshold": 2.5,
+   "flagged": 103,
+   "true_positives": 97,
+   "rings": 120,
+   "precision": 0.941747572815534,
+   "recall": 0.8083333333333333,
+   "f1": 0.8699551569506726,
+   "recall_by_difficulty": {
+    "easy": [
+     42,
+     42
+    ],
+    "medium": [
+     42,
+     42
+    ],
+    "hard": [
+     13,
+     36
     ]
    },
    "false_positives": {
     "benign_group": 0,
     "ring_fragment": 0,
     "duplicate": 0,
-    "other": 2
+    "other": 6
    },
-   "company_precision": 0.9764900922946667,
-   "company_recall": 0.7918573859973751,
-   "company_f1": 0.8745350124101456
+   "company_precision": 0.9639054022878208,
+   "company_recall": 0.7791548532476832,
+   "company_f1": 0.8617390820301662
   },
   "sic_homogeneity": {
    "threshold": 2.5,
-   "flagged": 52,
-   "true_positives": 50,
-   "rings": 60,
-   "precision": 0.9615384615384616,
-   "recall": 0.8333333333333334,
-   "f1": 0.8928571428571429,
+   "flagged": 112,
+   "true_positives": 106,
+   "rings": 120,
+   "precision": 0.9464285714285714,
+   "recall": 0.8833333333333333,
+   "f1": 0.9137931034482758,
    "recall_by_difficulty": {
     "easy": [
-     21,
-     21
+     42,
+     42
     ],
     "medium": [
-     21,
-     21
+     42,
+     42
     ],
     "hard": [
-     8,
-     18
+     22,
+     36
     ]
    },
    "false_positives": {
     "benign_group": 0,
     "ring_fragment": 0,
     "duplicate": 0,
-    "other": 2
+    "other": 6
    },
-   "company_precision": 0.9795600999020296,
-   "company_recall": 0.8364304452204615,
-   "company_f1": 0.9023547976963604
+   "company_precision": 0.9648926060329167,
+   "company_recall": 0.8335722559886981,
+   "company_f1": 0.8944380547903147
   },
   "legitimate_group": {
    "threshold": 2.5,
-   "flagged": 82,
-   "true_positives": 50,
-   "rings": 60,
-   "precision": 0.6097560975609756,
-   "recall": 0.8333333333333334,
-   "f1": 0.7042253521126761,
+   "flagged": 172,
+   "true_positives": 106,
+   "rings": 120,
+   "precision": 0.6162790697674418,
+   "recall": 0.8833333333333333,
+   "f1": 0.7260273972602739,
    "recall_by_difficulty": {
     "easy": [
-     21,
-     21
+     42,
+     42
     ],
     "medium": [
-     21,
-     21
+     42,
+     42
     ],
     "hard": [
-     8,
-     18
+     22,
+     36
     ]
    },
    "false_positives": {
-    "benign_group": 30,
+    "benign_group": 60,
     "ring_fragment": 0,
     "duplicate": 0,
-    "other": 2
+    "other": 6
    },
-   "company_precision": 0.7752986505419953,
-   "company_recall": 0.8364304452204615,
-   "company_f1": 0.8047052040651876
+   "company_precision": 0.7603526807842798,
+   "company_recall": 0.8335722559886981,
+   "company_f1": 0.7952807373120102
   },
   "theme_blocks (candidates)": {
    "threshold": 2.5,
-   "flagged": 52,
-   "true_positives": 50,
-   "rings": 60,
-   "precision": 0.9615384615384616,
-   "recall": 0.8333333333333334,
-   "f1": 0.8928571428571429,
+   "flagged": 121,
+   "true_positives": 106,
+   "rings": 120,
+   "precision": 0.8760330578512396,
+   "recall": 0.8833333333333333,
+   "f1": 0.8796680497925311,
    "recall_by_difficulty": {
     "easy": [
-     21,
-     21
+     42,
+     42
     ],
     "medium": [
-     21,
-     21
+     42,
+     42
     ],
     "hard": [
-     8,
-     18
+     22,
+     36
     ]
    },
    "false_positives": {
-    "benign_group": 0,
+    "benign_group": 9,
     "ring_fragment": 0,
     "duplicate": 0,
-    "other": 2
+    "other": 6
    },
-   "company_precision": 0.9778853183142676,
-   "company_recall": 0.8364304452204615,
-   "company_f1": 0.9016435491676739
+   "company_precision": 0.9220146447898158,
+   "company_recall": 0.8335722559886981,
+   "company_f1": 0.8755656893671795
   }
  }
 }

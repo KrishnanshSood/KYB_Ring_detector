@@ -451,3 +451,44 @@ def test_absorbed_group_survives_when_its_parent_is_dropped():
     assert child not in kept                       # folded into the parent ...
     chosen = select(kept, None, CFG, frozenset(), fallbacks=[child])
     assert sorted(c.size for c in chosen) == [5, 9]  # ... but back once the parent is dropped
+
+
+def test_trim_removes_members_tied_only_by_date_and_sic():
+    from ringdetect.detect.pipeline import trim_boundary
+    from ringdetect.detect.scoring import score_cluster
+
+    p = Pool()
+    addr = p.addr(9, "Quay St", "BS1 4QQ")
+    ctrl = ("Stone", ["Hao"], 6, 1979)
+    ring = [p.add(f"{w} TRADING LTD", day=3, address=addr, people=[ctrl, person(i)],
+                  sic=["82990"])
+            for i, w in enumerate(["NILE", "SEINE", "GANGES", "MERSEY", "DANUBE"])]
+    # Same day and SIC code, otherwise unrelated: no shared person, address or theme.
+    strays = [p.add(f"STRAY {i} SERVICES LTD", day=3, address=p.addr(60000 + i),
+                    people=[person(40 + i)], sic=["82990"]) for i in range(3)]
+    ctx = p.context()
+    c = score_cluster("x", ring + strays, ["graph"], ctx, CFG)
+    trimmed = trim_boundary(c, ctx, CFG, frozenset())
+    assert sorted(trimmed.company_numbers) == sorted(ring)
+    assert trimmed.trimmed == sorted(strays)
+    assert trimmed.score >= CFG.thresholds.flag_score and trimmed.flagged
+
+
+def test_incidental_shared_company_does_not_merge_two_networks():
+    from ringdetect.detect.pipeline import merge_linked
+    from ringdetect.detect.scoring import score_cluster
+
+    p = Pool()
+    a_addr, b_addr = p.addr(1, "Quay St", "BS1 4QQ"), p.addr(2, "Dock Rd", "L3 4AA")
+    a_ctrl, b_ctrl = ("Stone", ["Hao"], 6, 1979), ("Bell", ["John"], 3, 1993)
+    a = [p.add(f"{w} TRADING LTD", day=3, address=a_addr, people=[a_ctrl, person(i)])
+         for i, w in enumerate(["NILE", "SEINE", "GANGES", "MERSEY", "DANUBE"])]
+    b = [p.add(f"{w} CAPITAL LTD", day=4, address=b_addr, people=[b_ctrl, person(10 + i)])
+         for i, w in enumerate(["JUPITER", "SATURN", "NEPTUNE", "PLUTO", "MARS"])]
+    # One company of network B also has network A's controller on it.
+    p.add("ODD ONE LTD", day=4, address=b_addr, people=[b_ctrl, a_ctrl])
+    b.append(p.companies[-1].company_number)
+    ctx = p.context()
+    pieces = [score_cluster(cid, m, ["graph"], ctx, CFG) for cid, m in (("a", a), ("b", b))]
+    assert all(c.flagged for c in pieces)
+    assert len(merge_linked(pieces, ctx, CFG, frozenset())) == 2

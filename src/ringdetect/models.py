@@ -119,6 +119,8 @@ class Cluster(BaseModel):
     flagged: bool = False
     sources: list[str] = Field(default_factory=list)  # which candidate generators found it
     evidence: list[Evidence] = Field(default_factory=list)
+    # Companies removed after flagging because no fired signal involved them.
+    trimmed: list[str] = Field(default_factory=list)
 
     @property
     def size(self) -> int:

@@ -82,8 +82,8 @@ class SynthConfig(BaseModel):
 
 class EvaluationConfig(BaseModel):
     # Held-out seeds: never used while developing the detector (see configs/default.yaml).
-    seeds: list[int] = [501, 502, 503]
-    benign_only_seed: int = 601
+    seeds: list[int] = [701, 702, 703, 704, 705, 706]
+    benign_only_seed: int = 801
     curve_thresholds: list[float] = [round(0.5 * i, 1) for i in range(1, 15)]
 
 

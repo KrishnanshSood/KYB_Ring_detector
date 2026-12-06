@@ -27,6 +27,7 @@ def run_preset(cfg: Config, preset: str, seeds: list[int] | None = None,
     examples: list[dict] = []
     misses: list[dict] = []
     fp_detail: list[dict] = []
+    trimmed = {"clusters": 0, "companies": 0}
     timings = []
     for seed in seeds:
         start = time.perf_counter()
@@ -41,6 +42,10 @@ def run_preset(cfg: Config, preset: str, seeds: list[int] | None = None,
             f"P={m.precision:.2f} R={m.recall:.2f} F1={m.f1:.2f} ({timings[-1]:.1f}s)")
         if not examples:
             examples = _examples(result, labels, threshold)
+        for c in result.clusters:
+            if c.trimmed and c.score >= threshold:
+                trimmed["clusters"] += 1
+                trimmed["companies"] += len(c.trimmed)
         m_miss, m_fp = _misses_and_fps(result, labels, threshold)
         misses += [{"seed": seed, **x} for x in m_miss]
         fp_detail += [{"seed": seed, **x} for x in m_fp]
@@ -71,9 +76,9 @@ def run_preset(cfg: Config, preset: str, seeds: list[int] | None = None,
             "flagged_companies": sum(c.size for c in benign_flagged),
             "by_type": {k: fp_kinds.count(k) for k in sorted(set(fp_kinds))},
         },
-        "seconds_per_pool": sum(timings) / len(timings),
         "examples": examples,
         "missed_rings": misses,
+        "trimmed": trimmed,
         "false_positive_detail": fp_detail,
     }
     if ablation:

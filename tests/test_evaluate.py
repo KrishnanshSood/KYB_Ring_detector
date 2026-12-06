@@ -73,7 +73,6 @@ def _fake_result(preset):
             "pr_curve": [{**point, "threshold": 1.0}, point, {**point, "threshold": 4.0}],
             "benign_only": {"seed": 401, "companies": 1000, "flagged_clusters": 1,
                             "flagged_companies": 4, "by_type": {"benign_group": 1}},
-            "seconds_per_pool": 1.0,
             "examples": [{"kind": "medium", "score": 5.0, "size": 4, "names": ["A LTD"],
                           "evidence": [{"signal": "shared_officers", "score": 1.0,
                                         "weight": 2.0, "contribution": 2.0,
@@ -107,3 +106,41 @@ def test_report_and_figures(tmp_path):
                    "Worked example", "301"):
         assert needle in text, needle
     assert "—" not in text and "–" not in text      # no em or en dashes
+
+
+def test_saved_results_are_deterministic_and_carry_no_timings():
+    from ringdetect.evaluate.runner import run_preset
+
+    cfg = load_config()
+    cfg.synth = cfg.synth.model_copy(update={"n_companies": 800, "n_rings": 3,
+                                             "benign_groups": 2, "long_tail_rings": 0})
+    runs = [json.dumps(run_preset(cfg, "default", seeds=[7], ablation=False, log=lambda m: None),
+                       sort_keys=True) for _ in range(2)]
+    assert runs[0] == runs[1]
+
+    def keys(x):
+        if isinstance(x, dict):
+            for k, v in x.items():
+                yield k
+                yield from keys(v)
+        elif isinstance(x, list):
+            for v in x:
+                yield from keys(v)
+
+    assert not [k for k in keys(json.loads(runs[0]))
+                if any(w in k for w in ("second", "time", "elapsed"))]
+
+
+def test_report_shows_before_and_after(tmp_path):
+    eval_dir = tmp_path / "eval"
+    (eval_dir / "previous").mkdir(parents=True)
+    new = _fake_result("default")
+    old = {**_fake_result("default"), "label": "milestone 5 detector"}
+    old["overall"] = {**old["overall"], "true_positives": 6, "recall": 0.6}
+    (eval_dir / "default.json").write_text(json.dumps(new))
+    (eval_dir / "previous" / "default.json").write_text(json.dumps(old))
+    results = load_results(eval_dir)
+    md = write_synthetic_eval(results, load_config(), tmp_path / "synthetic_eval.md", {})
+    text = md.read_text(encoding="utf-8")
+    assert "milestone 5 detector" in text
+    assert "| default | rings found | 6/10 | 8/10 |" in text

@@ -31,6 +31,8 @@ def cluster_record(c: Cluster, ctx: PoolContext, *, real: bool) -> dict:
         "sources": c.sources,
         "signals_fired": c.signals_fired,
         "evidence": [e.model_dump() for e in c.evidence if e.score > 0],
+        "trimmed": [{"company_number": cn, "name": ctx.companies[cn].name}
+                    for cn in c.trimmed],
         "companies": [
             {
                 "company_number": cn,
@@ -57,6 +59,12 @@ def cluster_markdown(c: Cluster, ctx: PoolContext, *, real: bool, max_rows: int 
                      f"{e.weight:g} = {e.contribution:.2f})")
         lines += [f"- {m}" for m in e.messages]
         lines.append("")
+    if c.trimmed:
+        names = "; ".join(f"{cn} {ctx.companies[cn].name}" for cn in c.trimmed[:8])
+        more = f"; and {len(c.trimmed) - 8} more" if len(c.trimmed) > 8 else ""
+        lines += [f"**Trimmed** ({len(c.trimmed)} companies found with this group but "
+                  f"involved in none of the signals above, removed before scoring): "
+                  f"{names}{more}", ""]
     lines += ["| Company | Name | Incorporated | Registered office |", "|---|---|---|---|"]
     for cn in c.company_numbers[:max_rows]:
         co = ctx.companies[cn]

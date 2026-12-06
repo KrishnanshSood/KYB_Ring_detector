@@ -126,8 +126,14 @@ def incorporation_burst(members: list[str], ctx: PoolContext) -> Evidence:
             end = best_start + timedelta(days=w - 1)
             msgs.append(f"{in_window} of {n} incorporated between {best_start} and {end} "
                         f"({w}-day window holds {_pct(window_expected)} of the pool)")
+    if window_score > day_score:
+        support = [c for c in members
+                   if 0 <= (ctx.companies[c].incorporation_date - best_start).days < w]
+    else:
+        support = [c for c in members if ctx.companies[c].incorporation_date == best_day]
     return Evidence(signal="incorporation_burst", score=round(score, 3), messages=msgs,
-                    details={"best_day": str(best_day), "on_day": on_day,
+                    details={"members": sorted(support) if score > 0 else [],
+                             "best_day": str(best_day), "on_day": on_day,
                              "in_window": in_window, "pool_days": ctx.pool_days})
 
 
@@ -171,7 +177,8 @@ def shared_officers(members: list[str], ctx: PoolContext) -> Evidence:
     if len(shared) > 4:
         msgs.append(f"{len(shared) - 4} more shared officers")
     return Evidence(signal="shared_officers", score=round(score, 3), messages=msgs,
-                    details={"entities": [eid for eid, _ in shared], "coverage": coverage,
+                    details={"members": sorted(covered),
+                             "entities": [eid for eid, _ in shared], "coverage": coverage,
                              "min_confidence": confidence,
                              "corporate": any(ctx.entities[e].kind != OfficerKind.INDIVIDUAL
                                               for e, _ in shared)})
@@ -210,7 +217,9 @@ def name_theme(members: list[str], ctx: PoolContext) -> Evidence:
                 best = (s, [f"{hit_count} of {n} names use {label} words ({sample}); "
                             f"pool base rate {_pct(base)}, lift {lift:.0f}x"],
                         {"themes": themes_used or [top], "share": share, "base": base,
-                         "lift": lift})
+                         "lift": lift,
+                         "members": sorted({c for t in themes_used or [top]
+                                            for c in theme_members[t]})})
 
     tpl_counts = Counter(ctx.template_of[c] for c in members if ctx.template_of[c])
     for tpl, k in tpl_counts.most_common(2):
@@ -222,7 +231,8 @@ def name_theme(members: list[str], ctx: PoolContext) -> Evidence:
         if s > best[0]:
             best = (s, [f'{k} of {n} names follow the template "{tpl.upper()}"; '
                         f"pool base rate {_pct(base)}, lift {lift:.0f}x"],
-                    {"template": tpl, "share": share, "base": base, "lift": lift})
+                    {"template": tpl, "share": share, "base": base, "lift": lift,
+                     "members": sorted(c for c in members if ctx.template_of[c] == tpl)})
     return Evidence(signal="name_theme", score=round(best[0], 3), messages=best[1],
                     details=best[2])
 
@@ -255,7 +265,9 @@ def theme_concentration(members: list[str], ctx: PoolContext) -> Evidence:
            f"(lift {lift:.1f}x). Found by theme, so judged on concentration in time")
     return Evidence(signal="name_theme", score=round(min(1.0, score), 3), messages=[msg],
                     details={"theme": theme, "count": k, "expected": expected, "lift": lift,
-                             "mode": "theme_block"})
+                             "mode": "theme_block",
+                             "members": sorted(c for c in members
+                                               if any(t == theme for t, _ in ctx.themes_of[c]))})
 
 
 # --------------------------------------------------------------------------- 4 births
@@ -289,7 +301,8 @@ def birth_pattern(members: list[str], ctx: PoolContext) -> Evidence:
     (month, year), k = max(same.items(), key=lambda kv: (kv[1], kv[0][1], kv[0][0]))
     if k >= 3:
         found.append((k / n, f"{k} of {n} different people were born in {year}-{month:02d}",
-                      {"pattern": "identical", "count": k}))
+                      {"pattern": "identical", "count": k,
+                       "people": [e for e, d in dobs.items() if d == (month, year)]}))
 
     run = _longest_run([y * 12 + (m - 1) for m, y in dobs.values()])
     if len(run) >= 3:
@@ -297,7 +310,8 @@ def birth_pattern(members: list[str], ctx: PoolContext) -> Evidence:
         a, b = run[0], run[-1]
         found.append((k / n, f"{k} of {n} people born in consecutive months, "
                              f"{a // 12}-{a % 12 + 1:02d} to {b // 12}-{b % 12 + 1:02d}",
-                      {"pattern": "sequential_months", "count": k}))
+                      {"pattern": "sequential_months", "count": k,
+                       "people": [e for e, (m, y) in dobs.items() if y * 12 + m - 1 in run]}))
 
     by_month: dict[int, list[int]] = defaultdict(list)
     for m, y in dobs.values():
@@ -308,7 +322,9 @@ def birth_pattern(members: list[str], ctx: PoolContext) -> Evidence:
             k = sum(1 for y in years if y in yrun)
             found.append((k / n, f"{k} of {n} people born in month {m:02d} of consecutive "
                                  f"years {yrun[0]} to {yrun[-1]}",
-                          {"pattern": "sequential_years", "count": k}))
+                          {"pattern": "sequential_years", "count": k,
+                           "people": [e for e, (mm, y) in dobs.items()
+                                      if mm == m and y in yrun]}))
 
     # Births packed into a short span, compared with the pool's own birth-date spread.
     span = BIRTH_SPAN_MONTHS
@@ -329,14 +345,17 @@ def birth_pattern(members: list[str], ctx: PoolContext) -> Evidence:
                           f"({best_start // 12}-{best_start % 12 + 1:02d} to "
                           f"{end // 12}-{end % 12 + 1:02d}); that span holds {_pct(p)} of "
                           f"people in the pool",
-                          {"pattern": "birth_span", "count": best_k, "pool_share": p}))
+                          {"pattern": "birth_span", "count": best_k, "pool_share": p,
+                           "people": [e for e, (m, y) in dobs.items()
+                                      if y * 12 + m - 1 in in_span]}))
 
-    ages = [ctx.ref_year - y for _, y in dobs.values()]
-    odd = [a for a in ages if a >= 90 or a < 18]
+    ages = {e: ctx.ref_year - y for e, (_, y) in dobs.items()}
+    odd = sorted(a for a in ages.values() if a >= 90 or a < 18)
     if len(odd) >= 2:
         found.append((len(odd) / n, f"{len(odd)} of {n} people have implausible ages "
-                                    f"({', '.join(str(a) for a in sorted(odd)[:5])})",
-                      {"pattern": "implausible_age", "count": len(odd)}))
+                                    f"({', '.join(str(a) for a in odd[:5])})",
+                      {"pattern": "implausible_age", "count": len(odd),
+                       "people": [e for e, a in ages.items() if a >= 90 or a < 18]}))
     if not found:
         return Evidence(signal="birth_pattern", score=0.0)
     # The span pattern is a catch-all; drop it when a specific pattern explains as many.
@@ -344,8 +363,13 @@ def birth_pattern(members: list[str], ctx: PoolContext) -> Evidence:
     found = [f for f in found if f[2]["pattern"] != "birth_span" or f[2]["count"] > specific]
     found.sort(key=lambda f: -f[0])
     score, _, details = found[0]
+    # Companies backed by the people in the reported patterns.
+    pattern_people = {e for f in found[:2] for e in f[2]["people"]}
+    support = sorted(c for c in members if ctx.company_entities(c) & pattern_people)
+    details = {k: v for k, v in details.items() if k != "people"}
     return Evidence(signal="birth_pattern", score=round(min(1.0, score), 3),
-                    messages=[f[1] for f in found[:2]], details={**details, "people": n})
+                    messages=[f[1] for f in found[:2]],
+                    details={**details, "people": n, "members": support})
 
 
 # --------------------------------------------------------------------------- 5 address
@@ -357,6 +381,7 @@ def shared_address(members: list[str], ctx: PoolContext) -> Evidence:
     n = len(members)
     groups = Counter(ctx.group_of[c] for c in members)
     msgs, score, details = [], 0.0, {}
+    support: set[str] = set()
     for gid, k in groups.most_common(2):
         if k < 2:
             break
@@ -376,6 +401,8 @@ def shared_address(members: list[str], ctx: PoolContext) -> Evidence:
         score = max(score, s)
         details.setdefault("addresses", []).append(
             {"address": g.display, "count": k, "high_volume": g.high_volume})
+        if not g.high_volume:  # an agent address does not tie a company to the cluster
+            support.update(c for c in members if ctx.group_of[c] == gid)
     # Two addresses that together cover the cluster (a ring spread over two offices).
     pair = [(g, k) for g, k in groups.most_common(2)
             if k >= 2 and not ctx.address_groups[g].high_volume]
@@ -403,7 +430,9 @@ def shared_address(members: list[str], ctx: PoolContext) -> Evidence:
         msgs.append(f"officers of {len(on)} of {n} companies give the correspondence address "
                     f"{ctx.corr_display[key]}")
         score = max(score, 0.8 * len(on) / n)
+        support |= on
         break
+    details["members"] = sorted(support) if score > 0 else []
     return Evidence(signal="shared_address", score=round(min(1.0, score), 3), messages=msgs,
                     details=details)
 
@@ -429,7 +458,10 @@ def sic_homogeneity(members: list[str], ctx: PoolContext) -> Evidence:
     return Evidence(signal="sic_homogeneity", score=round(score, 3),
                     messages=[f"{k} of {n} companies have the identical {label}SIC code "
                               f"{'+'.join(key)} (pool share {_pct(base)})"],
-                    details={"sic": list(key), "share": share, "base": base})
+                    details={"sic": list(key), "share": share, "base": base,
+                             "members": sorted(c for c in members
+                                               if tuple(sorted(ctx.companies[c].sic_codes))
+                                               == key)})
 
 
 # --------------------------------------------------------------------------- 7 legit group
