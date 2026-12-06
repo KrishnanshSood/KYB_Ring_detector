@@ -51,8 +51,24 @@ def _binom_tail(k: int, n: int, p: float) -> float:
     """P(X >= k) for X ~ Binomial(n, p)."""
     if k <= 0:
         return 1.0
-    p = min(max(p, 1e-12), 1.0)
-    return min(1.0, sum(math.comb(n, i) * p**i * (1 - p) ** (n - i) for i in range(k, n + 1)))
+    if k > n:
+        return 0.0
+    p = min(max(p, 1e-12), 1.0 - 1e-12)
+    log_p, log_q = math.log(p), math.log1p(-p)
+
+    def log_pmf(i: int) -> float:
+        return (math.lgamma(n + 1) - math.lgamma(i + 1) - math.lgamma(n - i + 1)
+                + i * log_p + (n - i) * log_q)
+
+    # Sum in log space from k upwards; terms past the mode shrink fast.
+    first = log_pmf(k)
+    total = 0.0
+    for i in range(k, n + 1):
+        term = math.exp(log_pmf(i) - first)
+        total += term
+        if i > n * p and term < 1e-12:
+            break
+    return min(1.0, math.exp(first) * total)
 
 
 def _significance(k: int, n: int, p: float, tests: int) -> float:
@@ -209,6 +225,37 @@ def name_theme(members: list[str], ctx: PoolContext) -> Evidence:
                     {"template": tpl, "share": share, "base": base, "lift": lift})
     return Evidence(signal="name_theme", score=round(best[0], 3), messages=best[1],
                     details=best[2])
+
+
+def theme_concentration(members: list[str], ctx: PoolContext) -> Evidence:
+    """Name evidence for a cluster that was FOUND by its theme (a theme block).
+
+    Every member hits the theme by construction, so the share of themed names says
+    nothing. What matters is whether more themed names were incorporated in the
+    period than the pool's base rate predicts. Reported as signal "name_theme".
+    """
+    themes = Counter(t for c in members for t in {t for t, _ in ctx.themes_of[c]})
+    if not themes:
+        return Evidence(signal="name_theme", score=0.0)
+    theme, k = max(themes.items(), key=lambda kv: (kv[1], kv[0]))
+    dates = [ctx.companies[c].incorporation_date for c in members]
+    start, days = min(dates), (max(dates) - min(dates)).days + 1
+    in_period = ctx.window_share(start, days) * ctx.n
+    base = ctx.theme_base.get(theme, 0.0)
+    expected = base * in_period
+    lift = k / expected if expected else float("inf")
+    tests = ctx.pool_days * max(1, len(ctx.theme_base))
+    sig = _significance(k, round(in_period), base, tests=tests)
+    score = (k / len(members)) * _lift_score(lift, ctx.th.theme_block_min_lift,
+                                              ctx.th.theme_block_full_lift) * sig
+    period = f"on {start}" if days == 1 else f"in the {days} days from {start}"
+    words = sorted({w.upper() for c in members for t, w in ctx.themes_of[c] if t == theme})
+    msg = (f"{k} names using {theme} words ({', '.join(words[:6])}) were incorporated "
+           f"{period}; the pool base rate ({_pct(base)}) predicts {expected:.1f} "
+           f"(lift {lift:.1f}x). Found by theme, so judged on concentration in time")
+    return Evidence(signal="name_theme", score=round(min(1.0, score), 3), messages=[msg],
+                    details={"theme": theme, "count": k, "expected": expected, "lift": lift,
+                             "mode": "theme_block"})
 
 
 # --------------------------------------------------------------------------- 4 births

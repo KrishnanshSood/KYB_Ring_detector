@@ -42,6 +42,12 @@ thresholds:
   # Calibrate on real Companies House data in milestone 6.
   name_min_lift: 5.0           # below this lift a theme or template scores 0
   name_full_lift: 50.0         # at or above this lift it scores fully
+  # Theme blocks: companies whose names hit one theme within burst_window_days, as
+  # extra candidates for rings that share no person or address. Their name evidence is
+  # judged on concentration in time (themed names in the window vs the base rate).
+  theme_blocks: true
+  theme_block_min_lift: 1.5
+  theme_block_full_lift: 6.0
 
 synth:
   n_companies: 10000          # benign background size; ring companies are added on top

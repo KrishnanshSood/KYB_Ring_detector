@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from ringdetect.config import Config
 from ringdetect.features.graph import PoolContext
-from ringdetect.features.signals import SIGNAL_FUNCTIONS
+from ringdetect.features.signals import SIGNAL_FUNCTIONS, theme_concentration
 from ringdetect.models import Cluster, Evidence
 
 LINKING = ("shared_officers", "shared_address", "name_theme")
@@ -26,11 +26,16 @@ BURST_ALONE_FACTOR = 0.3
 
 
 def score_members(members: list[str], ctx: PoolContext, cfg: Config,
-                  disabled: frozenset[str] = frozenset()) -> tuple[float, list[Evidence]]:
+                  disabled: frozenset[str] = frozenset(), theme_block: bool = False
+                  ) -> tuple[float, list[Evidence]]:
+    """theme_block: the cluster was found only by a theme block, so name evidence is
+    judged on concentration in time instead of the share of themed names."""
     evidence = []
     for name, fn in SIGNAL_FUNCTIONS.items():
         if name in disabled:
             continue
+        if name == "name_theme" and theme_block:
+            fn = theme_concentration
         ev = fn(members, ctx)
         ev.weight = cfg.weights[name]
         ev.contribution = round(ev.weight * ev.score, 3)
@@ -38,7 +43,13 @@ def score_members(members: list[str], ctx: PoolContext, cfg: Config,
 
     by_name = {e.signal: e for e in evidence}
     burst = by_name.get("incorporation_burst")
-    if burst and burst.score > 0:
+    if burst and burst.score > 0 and theme_block:
+        # The block was cut from one date window, so "incorporated together" is true by
+        # construction; the name concentration evidence already measures it.
+        burst.contribution = 0.0
+        burst.messages.append("not counted: this group was found by its theme within a date "
+                              "window, so the timing is already in the name evidence")
+    elif burst and burst.score > 0:
         linked = any(by_name[s].score >= LINK_MIN for s in LINKING if s in by_name)
         if not linked:
             burst.contribution = round(burst.contribution * BURST_ALONE_FACTOR, 3)
@@ -51,7 +62,8 @@ def score_members(members: list[str], ctx: PoolContext, cfg: Config,
 
 def score_cluster(cluster_id: str, members: list[str], sources: list[str], ctx: PoolContext,
                   cfg: Config, disabled: frozenset[str] = frozenset()) -> Cluster:
-    total, evidence = score_members(members, ctx, cfg, disabled)
+    theme_block = bool(sources) and set(sources) == {"theme-block"}
+    total, evidence = score_members(members, ctx, cfg, disabled, theme_block=theme_block)
     return Cluster(
         cluster_id=cluster_id,
         company_numbers=sorted(members),

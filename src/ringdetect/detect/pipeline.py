@@ -7,7 +7,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ringdetect.config import Config
-from ringdetect.detect.clusters import graph_candidates, name_candidates
+from ringdetect.detect.clusters import (
+    graph_candidates,
+    name_candidates,
+    theme_block_candidates,
+)
 from ringdetect.detect.scoring import score_cluster
 from ringdetect.explain.evidence import cluster_markdown, cluster_record
 from ringdetect.features.graph import PoolContext, build_graph
@@ -56,6 +60,8 @@ def run_detection(ds: Dataset, cfg: Config, theme_index: ThemeIndex,
     ctx = context or PoolContext(ds, cfg.thresholds, theme_index, resolution)
     g = build_graph(ctx)
     candidates = graph_candidates(g, ctx, cfg.seed) + name_candidates(ctx)
+    if cfg.thresholds.theme_blocks:
+        candidates += theme_block_candidates(ctx)
 
     merged: dict[tuple[str, ...], list[str]] = {}
     for cand in candidates:
@@ -77,7 +83,9 @@ def absorb_subsets(scored: list[Cluster], tolerance: float = 0.8) -> list[Cluste
     keep: list[Cluster] = []
     for c in by_size:
         members = set(c.company_numbers)
+        # A theme block is a loose net: it never absorbs a tighter cluster inside it.
         parent = next((k for k in keep if members < set(k.company_numbers)
+                       and set(k.sources) != {"theme-block"}
                        and k.score >= tolerance * c.score), None)
         if parent is None:
             keep.append(c)

@@ -7,8 +7,13 @@ Two generators, both deterministic:
           thresholds.max_cluster_size are split with Louvain community detection,
           so one hub (a busy accountant, a group parent) cannot swallow the pool.
 * names:  companies incorporated within burst_window_days of each other whose
-          names share a theme AND a template ("<landmark> HOLDINGS"). Rings that
-          share no officer or address can only be found this way.
+          names share a theme AND a template ("<landmark> HOLDINGS").
+* theme blocks: companies whose names hit one theme within burst_window_days
+          (each maximal window, and each single day). Rings that share no person
+          or address (birth pattern + theme, burst + theme) can only be found this
+          way. Blocks include ordinary companies that happen to use the theme, so
+          their name evidence is scored on concentration in time (see
+          signals.theme_concentration), and they cost precision: see the eval report.
 
 Candidates overlap; scoring ranks them and pipeline.select keeps the best
 non-overlapping set.
@@ -43,6 +48,34 @@ def graph_candidates(g: nx.Graph, ctx: PoolContext, seed: int) -> list[Candidate
         for community in nx.community.louvain_communities(sub, weight="weight", seed=seed):
             if len(community) >= th.min_cluster_size:
                 out.append(Candidate(sorted(community), "graph-split"))
+    return out
+
+
+def theme_block_candidates(ctx: PoolContext) -> list[Candidate]:
+    th = ctx.th
+    by_theme: dict[str, list[str]] = defaultdict(list)
+    for cn, hits in ctx.themes_of.items():
+        for theme in sorted({t for t, _ in hits}):
+            by_theme[theme].append(cn)
+    seen: set[tuple[str, ...]] = set()
+    out: list[Candidate] = []
+
+    def emit(members: list[str]) -> None:
+        key = tuple(sorted(members))
+        if th.min_cluster_size <= len(key) <= th.max_cluster_size and key not in seen:
+            seen.add(key)
+            out.append(Candidate(list(key), "theme-block"))
+
+    for theme in sorted(by_theme):
+        cos = sorted(by_theme[theme], key=lambda c: (ctx.companies[c].incorporation_date, c))
+        by_day: dict = defaultdict(list)
+        for c in cos:
+            by_day[ctx.companies[c].incorporation_date].append(c)
+        for day in sorted(by_day):
+            emit(by_day[day])
+            window = [c for c in cos if 0 <= (ctx.companies[c].incorporation_date - day).days
+                      < th.burst_window_days]
+            emit(window)
     return out
 
 

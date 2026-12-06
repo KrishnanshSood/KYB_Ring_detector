@@ -44,6 +44,9 @@ class Thresholds(BaseModel):
     shared_address_max_people: int = 10
     name_min_lift: float = 5.0
     name_full_lift: float = 50.0
+    theme_blocks: bool = True          # theme-in-a-date-window candidate blocks
+    theme_block_min_lift: float = 1.5  # concentration lift where theme-block evidence starts
+    theme_block_full_lift: float = 6.0
 
 
 class SizeRange(BaseModel):

@@ -350,3 +350,38 @@ def test_a_ring_imitating_a_group_is_lowered_not_vetoed():
     legit = next(e for e in evidence if e.signal == "legitimate_group")
     assert legit.score > 0 and legit.contribution < 0
     assert total >= CFG.thresholds.flag_score  # other evidence still flags it
+
+
+# --------------------------------------------------------------------------- theme blocks
+
+from ringdetect.detect.clusters import theme_block_candidates  # noqa: E402
+
+
+def test_theme_block_finds_a_ring_with_no_shared_person_or_address():
+    p = Pool()
+    words = ["EIFFEL", "SPHINX", "LOUVRE", "PETRA", "TAJ", "KREMLIN"]
+    ring = [p.add(f"{w} {['DESIGN', 'MEDIA', 'TRAVEL'][i % 3]} LTD", day=9,
+                  address=p.addr(9000 + i), people=[person(i, month=2, year=1988)])
+            for i, w in enumerate(words)]
+    ctx = p.context()
+    blocks = [c.members for c in theme_block_candidates(ctx)]
+    assert sorted(ring) in [sorted(b) for b in blocks]
+    total, evidence = score_members(ring, ctx, CFG, theme_block=True)
+    by = {e.signal: e for e in evidence}
+    assert "concentration in time" in by["name_theme"].messages[0]
+    assert by["incorporation_burst"].contribution == 0.0
+    assert total >= CFG.thresholds.flag_score  # theme concentration + birth pattern
+
+
+def test_theme_concentration_is_low_when_the_theme_is_busy_that_day():
+    p = Pool()
+    for i in range(40):  # an ordinary busy day of landmark-named companies
+        p.add(f"PYRAMID {i} PLUMBING LTD", day=9, address=p.addr(30000 + i))
+    for d in range(30):
+        p.add(f"SPHINX {d} PLUMBING LTD", day=d, address=p.addr(31000 + d))
+    block = [c.company_number for c in p.companies
+             if c.incorporation_date == START + timedelta(days=9) and "PYRAMID" in c.name]
+    from ringdetect.features.signals import theme_concentration
+
+    ev = theme_concentration(block[:6], p.context())
+    assert ev.score < 0.3
