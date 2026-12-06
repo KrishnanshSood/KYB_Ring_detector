@@ -88,6 +88,10 @@ class Officer(BaseModel):
     # Corporate officers only.
     registration_number: str | None = None
     place_registered: str | None = None
+    # Real data only: the id in Companies House's /officers/{id}/appointments link.
+    # Detection never reads it (resolution must stand on its own); it helps when
+    # hand-labelling entity-resolution pairs.
+    source_officer_id: str | None = None
 
     @property
     def is_active(self) -> bool:

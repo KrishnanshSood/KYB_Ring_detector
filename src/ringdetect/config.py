@@ -87,6 +87,15 @@ class EvaluationConfig(BaseModel):
     curve_thresholds: list[float] = [round(0.5 * i, 1) for i in range(1, 15)]
 
 
+class CompaniesHouseConfig(BaseModel):
+    # Documented limit: 600 requests per 5 minutes. Stay under it.
+    max_requests: int = 550
+    window_seconds: float = 300.0
+    # Company types to pull from the advanced search (most incorporations are "ltd").
+    company_types: list[str] = ["ltd"]
+    cache_dir: Path = Path("data/raw/cache")
+
+
 class Config(BaseModel):
     seed: int = 42
     paths: Paths = Paths()
@@ -94,6 +103,17 @@ class Config(BaseModel):
     thresholds: Thresholds = Thresholds()
     synth: SynthConfig = SynthConfig()
     evaluation: EvaluationConfig = EvaluationConfig()
+    companies_house: CompaniesHouseConfig = CompaniesHouseConfig()
+    # Threshold overrides for real data only (set by `ringdetect calibrate`), so the
+    # synthetic evaluation keeps the values it was measured with.
+    real_thresholds: dict[str, float] = Field(default_factory=dict)
+
+    def for_real_data(self) -> Config:
+        unknown = set(self.real_thresholds) - set(Thresholds.model_fields)
+        if unknown:
+            raise ValueError(f"real_thresholds has unknown keys: {sorted(unknown)}")
+        return self.model_copy(update={
+            "thresholds": self.thresholds.model_copy(update=self.real_thresholds)})
     # Named overrides of the synth section, e.g. "realistic" for UK-like daily density.
     presets: dict[str, dict] = Field(default_factory=lambda: {"default": {}})
 

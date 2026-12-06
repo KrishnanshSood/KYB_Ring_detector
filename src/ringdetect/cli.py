@@ -100,11 +100,63 @@ def fetch(
     date_from: date = typer.Option(..., "--from", formats=["%Y-%m-%d"], help="First day."),
     date_to: date = typer.Option(..., "--to", formats=["%Y-%m-%d"], help="Last day."),
     config: Path = ConfigOpt,
-    dry_run: bool = typer.Option(False, help="Only estimate the request count."),
+    yes: bool = typer.Option(False, "--yes", help="Fetch officers and PSCs after the plan. "
+                             "Without it, only the search runs and the plan is printed."),
 ) -> None:
-    """Pull UK incorporations, officers and PSCs from Companies House (cached)."""
-    load_config(config)
-    _not_yet("fetch", 6)
+    """Pull UK incorporations, officers and PSCs from Companies House (cached).
+
+    Always prints the request plan first. The search costs one request per day;
+    the full fetch costs about two per company (officers and PSCs).
+    """
+    from ringdetect.fetch.cache import JsonCache
+    from ringdetect.fetch.companies_house import (
+        ApiKeyMissing,
+        CompaniesHouseClient,
+        RateLimiter,
+        fetch_pool,
+        plan_fetch,
+        read_api_key,
+    )
+    from ringdetect.io import save_dataset
+
+    cfg = load_config(config)
+    if date_to < date_from:
+        raise typer.BadParameter("--to is before --from")
+    ch = cfg.companies_house
+    try:
+        key = read_api_key()
+    except ApiKeyMissing as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+    client = CompaniesHouseClient(key, JsonCache(ch.cache_dir),
+                                  RateLimiter(ch.max_requests, ch.window_seconds))
+    try:
+        with console.status("Searching incorporations..."):
+            plan, items = plan_fetch(client, date_from, date_to, ch.company_types)
+        console.print(f"Window {date_from} to {date_to}, company types {ch.company_types}: "
+                      f"[bold]{plan.companies:,}[/bold] companies "
+                      f"({plan.search_requests} search requests made, "
+                      f"{client.stats.cache_hits} served from cache).")
+        console.print(f"Full fetch needs about [bold]{plan.detail_requests:,}[/bold] more "
+                      f"requests (officers + PSCs; {plan.cached_details:,} already cached), "
+                      f"about {plan.minutes:.0f} minutes at {ch.max_requests} requests per "
+                      f"{ch.window_seconds / 60:.0f} minutes.")
+        if not yes:
+            console.print("Nothing else fetched. Rerun with --yes to fetch officers and PSCs.")
+            return
+        with console.status("Fetching officers and PSCs...") as status:
+            ds, skipped = fetch_pool(client, items, progress=lambda n, t: status.update(
+                f"Fetching officers and PSCs: {n:,}/{t:,} companies, "
+                f"{client.stats.requests:,} requests"))
+    finally:
+        client.close()
+    out = cfg.paths.raw_dir / "companies_house" / f"{date_from}_{date_to}"
+    save_dataset(ds, out)
+    console.print(f"{len(ds.companies):,} companies, {len(ds.officers):,} officer and PSC "
+                  f"records ({skipped['super_secure_or_unnamed_psc']} super-secure or unnamed "
+                  f"PSCs skipped). Requests made: {client.stats.requests:,}, cache hits: "
+                  f"{client.stats.cache_hits:,}, status codes {client.stats.status}.")
+    console.print(f"Wrote {out / 'dataset.json'} (gitignored)")
 
 
 @app.command()
@@ -112,6 +164,8 @@ def detect(
     config: Path = ConfigOpt,
     source: str = typer.Option("synthetic", help="synthetic or real."),
     preset: str = typer.Option("default", help="Synthetic preset to run on."),
+    pool: str = typer.Option("", help="Real pool folder under data/raw/companies_house "
+                             "(default: the most recent)."),
     top: int = typer.Option(5, help="Print the top N clusters with evidence."),
 ) -> None:
     """Score candidate clusters; write data/processed/<preset>/clusters.json and .md."""
@@ -122,28 +176,41 @@ def detect(
     from ringdetect.normalize.names import build_theme_index, load_lexicon
 
     cfg = load_config(config)
-    if source != "synthetic":
-        _not_yet("detect --source real", 6)
-    ds = load_dataset(cfg.paths.synthetic_dir / preset)
+    if source == "real":
+        root = cfg.paths.raw_dir / "companies_house"
+        pools = sorted(p.name for p in root.glob("*") if (p / "dataset.json").exists())
+        if not pools:
+            console.print("[red]No real pool yet: run `ringdetect fetch --yes` first.[/red]")
+            raise typer.Exit(code=1)
+        name = pool or pools[-1]
+        directory, out_dir = root / name, cfg.paths.processed_dir / "real" / name
+        title, real = f"Companies House incorporations {name.replace('_', ' to ')}", True
+        cfg = cfg.for_real_data()
+    elif source == "synthetic":
+        directory, out_dir = cfg.paths.synthetic_dir / preset, cfg.paths.processed_dir / preset
+        title, real = f"Synthetic pool, preset {preset}", False
+    else:
+        raise typer.BadParameter("--source must be synthetic or real")
+    ds = load_dataset(directory)
     index = build_theme_index(load_lexicon(cfg.paths.theme_lexicon))
     start = time.perf_counter()
-    with console.status(f"Detecting on preset {preset}..."):
+    with console.status(f"Detecting on {title}..."):
         result = run_detection(ds, cfg, index)
     elapsed = time.perf_counter() - start
-    paths = write_outputs(result, cfg.paths.processed_dir / preset, real=False,
-                          title=f"Synthetic pool, preset {preset}")
+    paths = write_outputs(result, out_dir, real=real, title=title)
+    noun = "clusters for review" if real else "flagged"
     console.print(f"{len(ds.companies):,} companies, {result.n_candidates:,} candidates, "
-                  f"{len(result.flagged)} flagged (score >= {cfg.thresholds.flag_score}) "
+                  f"{len(result.flagged)} {noun} (score >= {cfg.thresholds.flag_score}) "
                   f"in {elapsed:.1f}s")
     for c in result.clusters[:top]:
-        _print_cluster(c, result.context)
+        _print_cluster(c, result.context, real=real)
     console.print(f"Wrote {paths[0]} and {paths[1]}")
 
 
-def _print_cluster(c, ctx) -> None:
+def _print_cluster(c, ctx, real: bool = False) -> None:
     from ringdetect.explain.evidence import SIGNAL_LABELS
 
-    status = "FLAGGED" if c.flagged else "not flagged"
+    status = ("FOR REVIEW" if real else "FLAGGED") if c.flagged else "below threshold"
     console.print(f"\n[bold]{c.cluster_id}[/bold]  score {c.score:.2f}  {status}  "
                   f"{c.size} companies  (found by {', '.join(c.sources)})")
     for e in c.evidence:
@@ -222,6 +289,64 @@ def _rebuild_reports(cfg) -> None:
     md = write_synthetic_eval(results, cfg, cfg.paths.reports_dir / "synthetic_eval.md",
                               figures)
     console.print(f"Wrote {md} and {len(figures)} figures")
+
+
+@app.command()
+def calibrate(
+    config: Path = ConfigOpt,
+    source: str = typer.Option("real", help="real or synthetic."),
+    preset: str = typer.Option("realistic", help="Synthetic preset (with --source synthetic)."),
+    pool: str = typer.Option("", help="Real pool folder (default: the most recent)."),
+) -> None:
+    """Measure name_theme lift on ordinary linked groups and propose real-data thresholds."""
+    import json
+
+    from rich.table import Table
+
+    from ringdetect.calibrate import name_lift_null
+    from ringdetect.io import load_dataset
+    from ringdetect.normalize.names import build_theme_index, load_lexicon
+
+    cfg = load_config(config)
+    if source == "real":
+        root = cfg.paths.raw_dir / "companies_house"
+        pools = sorted(p.name for p in root.glob("*") if (p / "dataset.json").exists())
+        if not pools:
+            console.print("[red]No real pool yet: run `ringdetect fetch --yes` first.[/red]")
+            raise typer.Exit(code=1)
+        name = pool or pools[-1]
+        ds, out = load_dataset(root / name), cfg.paths.processed_dir / "real" / name
+    else:
+        name = preset
+        ds, out = load_dataset(cfg.paths.synthetic_dir / preset), cfg.paths.processed_dir / preset
+    index = build_theme_index(load_lexicon(cfg.paths.theme_lexicon))
+    with console.status("Building the pool and its linked groups..."):
+        r = name_lift_null(ds, cfg, index)
+
+    console.print(f"{source} pool {name}: {r['companies']:,} companies, {r['linked_groups']:,} "
+                  f"linked groups (shared person or address), "
+                  f"{r['groups_with_name_pattern']:,} with a theme or template on 3+ names "
+                  f"{r['pattern_kind']}")
+    t = Table(title="Share of linked groups that would get name evidence")
+    t.add_column("name_min_lift", justify="right")
+    t.add_column("observed", justify="right")
+    t.add_column(f"chance ({r['shuffles']} name shuffles)", justify="right")
+    for L, sh in r["share_firing_at"].items():
+        t.add_row(str(L), f"{sh['observed']:.2%}", f"{sh['chance']:.2%}")
+    console.print(t)
+    console.print(f"Chance lift, 99th percentile over all groups: {r['chance_lift_p99']:.1f}")
+    console.print("Theme base rates: " + ", ".join(
+        f"{k} {v:.2%}" for k, v in r["theme_base_rates"].items()))
+    cur, prop = r["current"], r["proposed"]
+    console.print(f"Current: name_min_lift {cur['name_min_lift']}, name_full_lift "
+                  f"{cur['name_full_lift']} (observed {cur['observed_share']:.2%}, chance "
+                  f"{cur['chance_share']:.2%} of groups fire).")
+    console.print(f"Proposed for real data (real_thresholds): name_min_lift "
+                  f"{prop['name_min_lift']}, name_full_lift {prop['name_full_lift']}")
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "calibration.json").write_text(json.dumps(r, indent=1, default=str),
+                                          encoding="utf-8")
+    console.print(f"Wrote {out / 'calibration.json'}")
 
 
 @app.command("eval-er")
