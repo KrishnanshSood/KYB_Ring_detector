@@ -32,25 +32,82 @@ class DetectionResult:
 
 
 def select(scored: list[Cluster], ctx: PoolContext, cfg: Config,
-           disabled: frozenset[str]) -> list[Cluster]:
+           disabled: frozenset[str], fallbacks: list[Cluster] | None = None) -> list[Cluster]:
     """Greedy: best score first. A candidate mostly claimed by a better one is dropped;
-    a partly claimed one keeps its unclaimed members and is scored again."""
+    a partly claimed one keeps its unclaimed members and is scored again.
+
+    fallbacks are candidates absorb_subsets folded into a larger one. They get a
+    second pass, so that if the larger candidate is dropped, the tighter group
+    inside it is not lost with it.
+    """
     claimed: set[str] = set()
     chosen: list[Cluster] = []
-    queue = sorted(scored, key=lambda c: (-c.score, -c.size, c.company_numbers[0]))
-    while queue:
-        c = queue.pop(0)
-        free = [m for m in c.company_numbers if m not in claimed]
-        if len(free) == c.size:
-            chosen.append(c)
-            claimed.update(free)
-        elif len(free) >= max(cfg.thresholds.min_cluster_size, c.size / 2):
-            again = score_cluster(c.cluster_id, free, c.sources, ctx, cfg, disabled)
-            queue.append(again)
-            queue.sort(key=lambda x: (-x.score, -x.size, x.company_numbers[0]))
+
+    def run(queue: list[Cluster]) -> None:
+        queue = sorted(queue, key=lambda c: (-c.score, -c.size, c.company_numbers[0]))
+        while queue:
+            c = queue.pop(0)
+            free = [m for m in c.company_numbers if m not in claimed]
+            if len(free) == c.size:
+                chosen.append(c)
+                claimed.update(free)
+            elif len(free) >= max(cfg.thresholds.min_cluster_size, c.size / 2):
+                again = score_cluster(c.cluster_id, free, c.sources, ctx, cfg, disabled)
+                queue.append(again)
+                queue.sort(key=lambda x: (-x.score, -x.size, x.company_numbers[0]))
+
+    run(scored)
+    run(fallbacks or [])
+    chosen = merge_linked(chosen, ctx, cfg, disabled)
+    chosen.sort(key=lambda x: (-x.score, -x.size, x.company_numbers[0]))
     for i, c in enumerate(chosen, 1):
         c.cluster_id = f"C{i:04d}"
     return chosen
+
+
+def _anchors(c: Cluster, ctx: PoolContext) -> set[str]:
+    """Shared people/owners and shared low-volume registered addresses of a cluster."""
+    out = set()
+    for cn in c.company_numbers:
+        out.update(f"e:{e}" for e in ctx.company_entities(cn))
+        gid = ctx.group_of[cn]
+        if not ctx.address_groups[gid].high_volume:
+            out.add(f"a:{gid}")
+    return out
+
+
+def merge_linked(chosen: list[Cluster], ctx: PoolContext, cfg: Config,
+                 disabled: frozenset[str]) -> list[Cluster]:
+    """Join flagged clusters that share a person, corporate owner or low-volume address.
+
+    Selection prefers the best-looking slice of a network, so a long ring run by
+    one controller can come out as several themed pieces. If the union of two
+    flagged pieces still scores above the flag threshold it is reported as one
+    cluster, with the sources of both.
+    """
+    th = cfg.thresholds.flag_score
+    out = list(chosen)
+    changed = True
+    while changed:
+        changed = False
+        flagged = [c for c in out if c.score >= th]
+        anchors = {id(c): _anchors(c, ctx) for c in flagged}
+        for i, a in enumerate(flagged):
+            for b in flagged[i + 1:]:
+                if not anchors[id(a)] & anchors[id(b)]:
+                    continue
+                members = sorted(set(a.company_numbers) | set(b.company_numbers))
+                if len(members) > cfg.thresholds.max_cluster_size:
+                    continue
+                sources = sorted(set(a.sources) | set(b.sources))
+                union = score_cluster(a.cluster_id, members, sources, ctx, cfg, disabled)
+                if union.score >= th:
+                    out = [c for c in out if c is not a and c is not b] + [union]
+                    changed = True
+                    break
+            if changed:
+                break
+    return out
 
 
 def run_detection(ds: Dataset, cfg: Config, theme_index: ThemeIndex,
@@ -70,8 +127,10 @@ def run_detection(ds: Dataset, cfg: Config, theme_index: ThemeIndex,
             merged[tuple(cand.members)].append(cand.source)
     scored = [score_cluster("tmp", list(m), src, ctx, cfg, disabled)
               for m, src in sorted(merged.items())]
-    scored = absorb_subsets(scored)
-    return DetectionResult(clusters=select(scored, ctx, cfg, disabled), context=ctx,
+    kept = absorb_subsets(scored)
+    kept_ids = {id(c) for c in kept}
+    absorbed = [c for c in scored if id(c) not in kept_ids]
+    return DetectionResult(clusters=select(kept, ctx, cfg, disabled, absorbed), context=ctx,
                            n_candidates=len(merged))
 
 

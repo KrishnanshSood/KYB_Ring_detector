@@ -29,7 +29,7 @@ from itertools import combinations
 from pydantic import BaseModel, ConfigDict
 from rapidfuzz import fuzz
 
-from ringdetect.models import Officer, OfficerKind
+from ringdetect.models import Officer, OfficerKind, OfficerRole
 from ringdetect.normalize.addresses import normalize_address
 from ringdetect.normalize.names import clean_company_name
 
@@ -137,6 +137,8 @@ UNCORROBORATED_CAP = 0.60
 # the model check matters: "ROGERS, Jason" is unique in 13k records but is not rare.
 RARE_NAME_MAX_EXPECTED = 0.2
 ADDRESS_MAX_PEOPLE = 10     # busier addresses (formation agents) do not corroborate
+W_CO_OWNER = 0.35           # both companies share a corporate owner or director
+CO_OWNER_MAX_COMPANIES = 50  # a corporate officer on more companies is a service provider
 
 # Additive smoothing for name frequencies, so small pools do not call every name rare.
 _ALPHA = 20.0
@@ -211,6 +213,7 @@ class _Sig:
     building: str
     company: str
     officer_ids: list[str] = field(default_factory=list)
+    co_owners: frozenset[str] = frozenset()  # corporate officers of the same company
 
 
 class NameStats:
@@ -334,15 +337,19 @@ def score_individuals(a: _Sig, b: _Sig, stats: NameStats, building_people: Count
     if same_company:
         conf += W_SAME_COMPANY
         reasons.append("appear on the same company")
+    shared_owner = a.company != b.company and bool(a.co_owners & b.co_owners)
+    if shared_owner:
+        conf += W_CO_OWNER
+        reasons.append("their companies share a corporate owner or director")
     if middle:
         conf += W_MIDDLE
         reasons.append(f"same middle name ({middle})")
 
     rare_exact = name_score == 1.0 and rare
-    if not (shared_address or same_company or middle or rare_exact):
+    if not (shared_address or same_company or shared_owner or middle or rare_exact):
         conf = min(conf, UNCORROBORATED_CAP)
-        reasons.append("not corroborated: needs a shared address, company, middle name "
-                       "or a rare name")
+        reasons.append("not corroborated: needs a shared address, company, corporate "
+                       "owner, middle name or a rare name")
     return max(0.0, min(1.0, conf)), reasons
 
 
@@ -410,8 +417,27 @@ class _UnionFind:
         return True
 
 
+def _co_owners(officers: list[Officer]) -> dict[str, frozenset[str]]:
+    """Company -> keys of its corporate directors and PSCs (registration number, else
+    cleaned name). Corporate secretaries and keys on many companies are left out:
+    those are service providers, not owners."""
+    by_company: dict[str, set[str]] = defaultdict(set)
+    companies_of: dict[str, set[str]] = defaultdict(set)
+    for o in officers:
+        if o.officer_kind == OfficerKind.INDIVIDUAL or o.role == OfficerRole.SECRETARY:
+            continue
+        key = _corp_reg(o.registration_number) or clean_company_name(o.name)
+        if key:
+            by_company[o.company_number].add(key)
+            companies_of[key].add(o.company_number)
+    return {c: frozenset(k for k in keys if len(companies_of[k]) <= CO_OWNER_MAX_COMPANIES)
+            for c, keys in by_company.items()}
+
+
 def _resolve_individuals(officers: list[Officer], min_conf: float,
-                         stats: NameStats | None = None):
+                         stats: NameStats | None = None,
+                         co_owners: dict[str, frozenset[str]] | None = None):
+    co_owners = co_owners or {}
     sigs: dict[tuple, _Sig] = {}
     for o in officers:
         try:
@@ -425,7 +451,8 @@ def _resolve_individuals(officers: list[Officer], min_conf: float,
         sig = sigs.get(key)
         if sig is None:
             sig = sigs[key] = _Sig(name=name, dob=dob, nationality=nat, residence=res,
-                                   building=building, company=o.company_number)
+                                   building=building, company=o.company_number,
+                                   co_owners=co_owners.get(o.company_number, frozenset()))
         sig.officer_ids.append(o.officer_id)
 
     sig_list = list(sigs.values())
@@ -515,7 +542,7 @@ def resolve_officers(officers: list[Officer], min_confidence: float = 0.85,
 
     for prefix, conflict, (sig_list, candidates, tags) in (
         ("ind", _forenames_conflict,
-         _resolve_individuals(individuals, min_confidence, name_stats)),
+         _resolve_individuals(individuals, min_confidence, name_stats, _co_owners(others))),
         ("org", _regs_conflict, _resolve_corporates(others)),
     ):
         uf = _UnionFind(conflict)

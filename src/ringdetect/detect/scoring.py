@@ -2,10 +2,16 @@
 
     score = sum(weight[signal] * signal_score)          weights: configs/default.yaml
 
-One rule on top of the plain sum: an incorporation burst only counts fully when
-another linking signal (shared officers, shared address or name theme) also
-fired, because a same-day burst alone is what every busy day looks like. The
-rule is written into the evidence so the analyst sees it.
+Two rules on top of the plain sum, both written into the evidence so the analyst
+sees them:
+
+- An incorporation burst only counts fully when another linking signal (shared
+  officers, shared address or name theme) also fired, because a same-day burst
+  alone is what every busy day looks like.
+- One individual on several companies, with no other signal of substance, counts
+  half: serial directors and small business owners do this legitimately all the
+  time. A planted or real ring usually adds an address, a name pattern or nominee
+  birth data on top.
 
 How the weights could be learned later: fit a logistic regression (or a
 monotonic gradient-boosted model) on labelled clusters, with the six signal
@@ -18,11 +24,13 @@ from __future__ import annotations
 from ringdetect.config import Config
 from ringdetect.features.graph import PoolContext
 from ringdetect.features.signals import SIGNAL_FUNCTIONS, theme_concentration
-from ringdetect.models import Cluster, Evidence
+from ringdetect.models import Cluster, Evidence, OfficerKind
 
 LINKING = ("shared_officers", "shared_address", "name_theme")
 LINK_MIN = 0.3
 BURST_ALONE_FACTOR = 0.3
+CORROBORATION_MIN = 0.5     # a positive signal this strong corroborates a shared person
+LONE_PERSON_FACTOR = 0.5
 
 
 def score_members(members: list[str], ctx: PoolContext, cfg: Config,
@@ -55,9 +63,23 @@ def score_members(members: list[str], ctx: PoolContext, cfg: Config,
             burst.contribution = round(burst.contribution * BURST_ALONE_FACTOR, 3)
             burst.messages.append("no other link between these companies, so the burst "
                                   "alone counts for little")
+    officers = by_name.get("shared_officers")
+    if officers and officers.score > 0 and _single_individual(officers, ctx):
+        others = [e for e in evidence if e.signal != "shared_officers" and e.weight > 0
+                  and e.contribution > 0]
+        if not any(e.score >= CORROBORATION_MIN for e in others):
+            officers.contribution = round(officers.contribution * LONE_PERSON_FACTOR, 3)
+            officers.messages.append("only one person links these companies and no other "
+                                     "signal is strong, which serial directors do legitimately; "
+                                     "counted at half weight")
     total = round(sum(e.contribution for e in evidence), 3)
     evidence.sort(key=lambda e: -e.contribution)
     return total, evidence
+
+
+def _single_individual(ev: Evidence, ctx: PoolContext) -> bool:
+    ids = ev.details.get("entities", [])
+    return len(ids) == 1 and ctx.entities[ids[0]].kind == OfficerKind.INDIVIDUAL
 
 
 def score_cluster(cluster_id: str, members: list[str], sources: list[str], ctx: PoolContext,

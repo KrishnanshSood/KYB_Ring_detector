@@ -274,3 +274,23 @@ def test_injected_namesakes_stay_apart_on_synthetic_pool():
         shared = (entities[a] & entities[b]).pop()
         assert "name is rare" in reasons_of[shared], (a, b, reasons_of[shared])
     assert len(merged) <= 0.05 * len(labels.namesake_pairs), len(merged)
+
+
+def test_shared_corporate_owner_corroborates_a_common_name():
+    corp, sec = OfficerKind.CORPORATE, OfficerRole.SECRETARY
+    a = off("SMITH, John", "C1", addr=OTHER)
+    b = off("SMITH, John", "C2")                         # different address, other company
+    # Other John Smiths in the pool make the name common.
+    pool = [off("SMITH, John", f"B{i}", month=1 + i % 12, year=1950 + i,
+                addr=Address(premises=str(i), address_line_1="Hill Road", postal_code="B1 1AA"))
+            for i in range(40)]
+    assert not same(resolve_officers([a, b, *pool]), a, b)  # common name alone: not enough
+    owners = [off("SMITH GROUP LTD", c, kind=corp, reg="01234567", role=OfficerRole.PSC)
+              for c in ("C1", "C2")]
+    res = resolve_officers([a, b, *pool, *owners])
+    assert same(res, a, b)
+    assert any("corporate owner" in r for link in res.links for r in link.reasons)
+    # A shared corporate SECRETARY (a service provider) is not an owner.
+    secs = [off("AGENT SECRETARIES LTD", c, kind=corp, reg="07654321", role=sec)
+            for c in ("C1", "C2")]
+    assert not same(resolve_officers([a, b, *pool, *secs]), a, b)

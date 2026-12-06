@@ -161,11 +161,67 @@ def _print_cluster(c, ctx) -> None:
 @app.command("eval")
 def evaluate(
     config: Path = ConfigOpt,
+    preset: str = typer.Option("default", help="Synthetic preset to evaluate."),
     ablation: bool = typer.Option(True, help="Also run the drop-one-signal ablation."),
+    seeds: str = typer.Option("", help="Comma-separated seeds (default: evaluation.seeds)."),
 ) -> None:
-    """Measure precision, recall and F1 against planted rings."""
-    load_config(config)
-    _not_yet("eval", 5)
+    """Precision, recall and F1 against planted rings on fresh held-out pools.
+
+    Writes reports/eval/<preset>.json, then rebuilds reports/synthetic_eval.md and
+    the figures from every preset evaluated so far.
+    """
+    import json
+
+    from rich.table import Table
+
+    from ringdetect.evaluate.runner import run_preset
+
+    cfg = load_config(config)
+    try:
+        cfg.synth_preset(preset)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    seed_list = [int(s) for s in seeds.split(",") if s.strip()] or None
+    console.print(f"Evaluating preset [bold]{preset}[/bold] on seeds "
+                  f"{seed_list or cfg.evaluation.seeds}")
+    result = run_preset(cfg, preset, seeds=seed_list, ablation=ablation,
+                        log=lambda m: console.print(m))
+
+    out_dir = cfg.paths.reports_dir / "eval"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / f"{preset}.json"
+    path.write_text(json.dumps(result, indent=1), encoding="utf-8")
+
+    m = result["overall"]
+    t = Table(title=f"Preset {preset}: {len(result['seeds'])} held-out pools, "
+                    f"threshold {result['threshold']}")
+    for col in ("", "found", "precision", "recall", "F1"):
+        t.add_column(col, justify="left" if not col else "right")
+    t.add_row("all rings", f"{m['true_positives']}/{m['rings']}", f"{m['precision']:.2f}",
+              f"{m['recall']:.2f}", f"{m['f1']:.2f}")
+    for d, (found, total) in m["recall_by_difficulty"].items():
+        t.add_row(f"  {d}", f"{found}/{total}", "", f"{found / total:.2f}", "")
+    console.print(t)
+    console.print(f"False positives by type: {m['false_positives']}")
+    b = result["benign_only"]
+    console.print(f"Pool with no rings: {b['flagged_clusters']} flagged clusters "
+                  f"({b['flagged_companies']} of {b['companies']:,} companies)")
+    console.print(f"Wrote {path}")
+    _rebuild_reports(cfg)
+
+
+def _rebuild_reports(cfg) -> None:
+    from ringdetect.report.figures import write_figures
+    from ringdetect.report.markdown import load_results, write_synthetic_eval
+
+    results = load_results(cfg.paths.reports_dir / "eval")
+    if not results:
+        console.print("[yellow]No evaluation results yet: run `ringdetect eval` first.[/yellow]")
+        raise typer.Exit(code=1)
+    figures = write_figures(results, cfg.paths.reports_dir / "figures")
+    md = write_synthetic_eval(results, cfg, cfg.paths.reports_dir / "synthetic_eval.md",
+                              figures)
+    console.print(f"Wrote {md} and {len(figures)} figures")
 
 
 @app.command("eval-er")
@@ -213,9 +269,13 @@ def report(
     source: str = typer.Option("synthetic", help="synthetic or real (real is redacted)."),
     memo: bool = typer.Option(False, help="Add an LLM analyst memo (needs ANTHROPIC_API_KEY)."),
 ) -> None:
-    """Write markdown reports and figures under reports/."""
-    load_config(config)
-    _not_yet("report", 5)
+    """Rebuild reports/synthetic_eval.md and figures from saved evaluation results."""
+    cfg = load_config(config)
+    if source != "synthetic":
+        _not_yet("report --source real", 7)
+    if memo:
+        _not_yet("report --memo", 8)
+    _rebuild_reports(cfg)
 
 
 if __name__ == "__main__":

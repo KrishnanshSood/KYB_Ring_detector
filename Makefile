@@ -11,7 +11,8 @@ synth:
 	$(RUN) synth
 
 eval:
-	$(RUN) eval
+	$(RUN) eval --preset default
+	$(RUN) eval --preset realistic
 
 fetch:
 	$(RUN) fetch --from $(FROM) --to $(TO)

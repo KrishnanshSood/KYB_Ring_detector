@@ -80,12 +80,20 @@ class SynthConfig(BaseModel):
         return self
 
 
+class EvaluationConfig(BaseModel):
+    # Held-out seeds: never used while developing the detector (see configs/default.yaml).
+    seeds: list[int] = [501, 502, 503]
+    benign_only_seed: int = 601
+    curve_thresholds: list[float] = [round(0.5 * i, 1) for i in range(1, 15)]
+
+
 class Config(BaseModel):
     seed: int = 42
     paths: Paths = Paths()
     weights: dict[str, float]
     thresholds: Thresholds = Thresholds()
     synth: SynthConfig = SynthConfig()
+    evaluation: EvaluationConfig = EvaluationConfig()
     # Named overrides of the synth section, e.g. "realistic" for UK-like daily density.
     presets: dict[str, dict] = Field(default_factory=lambda: {"default": {}})
 

@@ -65,6 +65,15 @@ synth:
   long_tail_rings: 2           # rings drawn from long_tail_size instead of ring_size
   long_tail_size: { min: 20, max: 40 }
 
+# Evaluation runs on held-out seeds. Development and tuning used `seed` (42) only.
+evaluation:
+  # Held-out seeds, never looked at while the detector was developed (dev seeds: 11-13
+  # and 42). Retired after being looked at: 101-103 and 201 (development), 301-303
+  # and 401 (first held-out run; a selection bug was found in its misses).
+  seeds: [501, 502, 503]
+  benign_only_seed: 601        # a pool with no rings, to measure the false-positive rate
+  curve_thresholds: [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.5, 7.0]
+
 # Named overrides of `synth`. Evaluation is reported on both presets.
 #   default:   ~340 incorporations a day over 30 days (easy to inspect)
 #   realistic: ~2,500 a day over 4 weekdays, close to real UK volume, so same-day

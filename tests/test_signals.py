@@ -385,3 +385,69 @@ def test_theme_concentration_is_low_when_the_theme_is_busy_that_day():
 
     ev = theme_concentration(block[:6], p.context())
     assert ev.score < 0.3
+
+
+# --------------------------------------------------------------------------- scoring rules
+
+
+def test_one_shared_person_alone_counts_half():
+    p = Pool()
+    serial = ("Hartley", ["Joan"], 4, 1970)
+    names = ["ARBOUR CONSULTING", "BRAMBLE BAKERY", "CINDER MOTORS", "DUNE DESIGN",
+             "EMBER CATERING"]
+    members = [p.add(f"{n} LTD", day=i * 5, address=p.addr(40000 + i), people=[serial],
+                     sic=[f"{70000 + i}"]) for i, n in enumerate(names)]
+    total, evidence = score_members(members, p.context(), CFG)
+    officers = next(e for e in evidence if e.signal == "shared_officers")
+    assert officers.score > 0.9
+    assert officers.contribution == round(CFG.weights["shared_officers"] * officers.score * 0.5, 3)
+    assert "serial directors" in officers.messages[-1]
+    assert total < CFG.thresholds.flag_score
+
+
+def test_shared_person_with_shared_address_counts_full():
+    p = Pool()
+    ctrl = ("Hartley", ["Joan"], 4, 1970)
+    members = [p.add(f"{w} CONSULTING LTD", day=i * 5, address=p.addr(7, "Quay St", "BS1 4QQ"),
+                     people=[ctrl], sic=[f"{70000 + i}"])
+               for i, w in enumerate(["ARBOUR", "BRAMBLE", "CINDER", "DUNE", "EMBER"])]
+    _, evidence = score_members(members, p.context(), CFG)
+    officers = next(e for e in evidence if e.signal == "shared_officers")
+    assert officers.contribution == round(CFG.weights["shared_officers"] * officers.score, 3)
+
+
+def test_flagged_pieces_of_one_network_are_merged():
+    from ringdetect.detect.pipeline import merge_linked
+    from ringdetect.detect.scoring import score_cluster
+
+    p = Pool()
+    ctrl = ("Stone", ["Hao"], 6, 1979)
+    addr = p.addr(22, "Station Street", "EH11 8DJ")
+    rivers = ["NILE", "SEINE", "GANGES", "MERSEY", "DANUBE"]
+    planets = ["JUPITER", "SATURN", "NEPTUNE", "PLUTO", "MARS"]
+    a = [p.add(f"{w} TRADING LTD", day=3, address=addr, people=[ctrl, person(i)])
+         for i, w in enumerate(rivers)]
+    b = [p.add(f"{w} TRADING LTD", day=5, address=addr, people=[ctrl, person(10 + i)])
+         for i, w in enumerate(planets)]
+    ctx = p.context()
+    pieces = [score_cluster(cid, m, ["names"], ctx, CFG) for cid, m in (("x", a), ("y", b))]
+    assert all(c.score >= CFG.thresholds.flag_score for c in pieces)
+    merged = merge_linked(pieces, ctx, CFG, frozenset())
+    assert len(merged) == 1 and merged[0].size == 10
+    # Unlinked flagged clusters stay apart.
+    assert len(merge_linked(pieces[:1], ctx, CFG, frozenset())) == 1
+
+
+def test_absorbed_group_survives_when_its_parent_is_dropped():
+    from ringdetect.detect.pipeline import select
+
+    ring = [f"r{i}" for i in range(5)]
+    others = [f"x{i}" for i in range(9)]
+    # Scores under the flag threshold, so selection alone is exercised (no merging).
+    claimer = Cluster(cluster_id="a", company_numbers=others, score=2.0)
+    parent = Cluster(cluster_id="b", company_numbers=sorted(ring + others), score=1.3)
+    child = Cluster(cluster_id="c", company_numbers=ring, score=1.5)
+    kept = absorb_subsets([claimer, parent, child])
+    assert child not in kept                       # folded into the parent ...
+    chosen = select(kept, None, CFG, frozenset(), fallbacks=[child])
+    assert sorted(c.size for c in chosen) == [5, 9]  # ... but back once the parent is dropped
