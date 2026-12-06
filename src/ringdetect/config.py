@@ -17,6 +17,7 @@ SIGNALS = (
     "birth_pattern",
     "shared_address",
     "sic_homogeneity",
+    "legitimate_group",
 )
 
 

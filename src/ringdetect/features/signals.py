@@ -27,6 +27,7 @@ from datetime import timedelta
 
 from ringdetect.features.graph import PoolContext
 from ringdetect.models import Evidence, OfficerKind
+from ringdetect.normalize.names import GENERIC_TOKENS, name_tokens
 
 BIRTH_SPAN_MONTHS = 6
 
@@ -384,6 +385,94 @@ def sic_homogeneity(members: list[str], ctx: PoolContext) -> Evidence:
                     details={"sic": list(key), "share": share, "base": base})
 
 
+# --------------------------------------------------------------------------- 7 legit group
+
+UK_REGISTRIES = frozenset({"england and wales", "england", "wales", "scotland",
+                           "northern ireland", "united kingdom", "uk"})
+
+
+def _uk_registered(place: str | None, reg: str | None) -> bool:
+    if place and place.strip().lower() in UK_REGISTRIES:
+        return True
+    return bool(reg) and (reg.isdigit() and len(reg) == 8 or reg[:2] in {"SC", "NI", "OC"})
+
+
+def legitimate_group(members: list[str], ctx: PoolContext) -> Evidence:
+    """Signs of an ordinary family or corporate group. Carries a NEGATIVE weight: it
+    lowers the score and never clears a cluster, because a ring can mimic a group.
+
+    Fires when most names share a brand stem that matches a director's surname or a
+    UK-registered corporate parent that is PSC of the members; it is stronger when
+    the same few real people direct the members (rather than one fresh nominee per
+    company) and when SIC codes are specific rather than generic.
+    """
+    n = len(members)
+    stems = Counter((name_tokens(ctx.companies[c].name) or [""])[0] for c in members)
+    stem, k = stems.most_common(1)[0]
+    if not stem or k / n < 0.6 or stem in GENERIC_TOKENS:
+        return Evidence(signal="legitimate_group", score=0.0)
+
+    member_set = set(members)
+    directors: dict[str, set[str]] = defaultdict(set)   # person -> companies directed
+    surname_match: list[str] = []
+    parent_match: list[str] = []
+    for c in members:
+        for eid in ctx.company_entities(c):
+            e = ctx.entities[eid]
+            if e.kind == OfficerKind.INDIVIDUAL:
+                if "director" in e.companies.get(c, set()):
+                    directors[eid].add(c)
+                surname = _surname(e.display_name).split()[0]
+                if surname == stem and e.display_name not in surname_match:
+                    surname_match.append(e.display_name)
+            elif ("psc" in e.companies.get(c, set())
+                  and (name_tokens(e.display_name) or [""])[0] == stem
+                  and _uk_registered(e.place_registered, e.registration_number)
+                  and len(e.link_companies() & member_set) >= 2
+                  and e.display_name not in parent_match):
+                parent_match.append(e.display_name)
+    if not surname_match and not parent_match:
+        return Evidence(signal="legitimate_group", score=0.0)
+
+    matched = []
+    if surname_match:
+        matched.append(f"director {surname_match[0]}")
+    if parent_match:
+        matched.append(f"UK-registered parent {parent_match[0]}")
+    msgs = [f"{k} of {n} names share the stem {stem.upper()}, which matches "
+            + " and ".join(matched)]
+    score = 0.4
+
+    top = sorted(directors.values(), key=len, reverse=True)[:3]
+    covered = set().union(set(), *top)
+    one_off = sum(1 for cs in directors.values() if len(cs) == 1)
+    few_people = (top and len(covered) / n >= 0.8 and len(top[0]) / n >= 0.6
+                  and one_off <= 0.3 * n)
+    if few_people:
+        score += 0.35
+        who = "person directs" if len(top) == 1 else f"{len(top)} people direct"
+        msgs.append(f"the same {who} {len(covered)} of {n} companies "
+                    f"(not a fresh nominee per company)")
+    elif directors:
+        msgs.append(f"{one_off} of {len(directors)} directors appear on only one company, "
+                    f"which looks less like a family group")
+
+    specific = sum(1 for c in members
+                   if ctx.companies[c].sic_codes
+                   and not any(code in GENERIC_SIC for code in ctx.companies[c].sic_codes))
+    if specific / n >= 0.6:
+        score += 0.25
+        codes = Counter(code for c in members for code in ctx.companies[c].sic_codes)
+        msgs.append(f"{specific} of {n} have specific SIC codes "
+                    f"({', '.join(code for code, _ in codes.most_common(2))})")
+    msgs.append("looks like a legitimate group, so the score is lowered; not cleared, "
+                "because a ring can imitate a group")
+    return Evidence(signal="legitimate_group", score=round(min(1.0, score), 3), messages=msgs,
+                    details={"stem": stem, "surname_match": surname_match,
+                             "parent_match": parent_match, "few_people": bool(few_people),
+                             "specific_sic_share": specific / n})
+
+
 SIGNAL_FUNCTIONS = {
     "incorporation_burst": incorporation_burst,
     "shared_officers": shared_officers,
@@ -391,4 +480,5 @@ SIGNAL_FUNCTIONS = {
     "birth_pattern": birth_pattern,
     "shared_address": shared_address,
     "sic_homogeneity": sic_homogeneity,
+    "legitimate_group": legitimate_group,
 }

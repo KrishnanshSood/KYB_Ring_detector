@@ -286,3 +286,67 @@ def test_every_fired_signal_explains_itself():
                                          "birth_pattern", "shared_address", "sic_homogeneity"}
     assert all(e.messages for e in fired)
     assert total >= CFG.thresholds.flag_score
+
+
+# --------------------------------------------------------------------------- legit group
+
+from ringdetect.features.signals import legitimate_group  # noqa: E402
+
+
+def _group(p, stem="NOWAK", sic="68100", people=None, parent=True, day=6):
+    parent_ent = (f"{stem} GROUP LTD", "12345678") if parent else None
+    people = people or [("Nowak", ["Piotr"], 4, 1970)]
+    return [p.add(f"{stem} {sfx} LTD", day=day, address=p.addr(42, "Group Road", "B2 2BB"),
+                  sic=[sic], people=people, corporate=parent_ent)
+            for sfx in ("PROPERTIES", "HOMES", "ESTATES", "LETTINGS", "FINANCE")]
+
+
+def test_legitimate_group_fires_with_reasons():
+    p = Pool()
+    group = _group(p)
+    ev = legitimate_group(group, p.context())
+    assert ev.score == pytest.approx(1.0)
+    text = " ".join(ev.messages)
+    assert "share the stem NOWAK" in text and "director NOWAK, Piotr" in text
+    assert "UK-registered parent NOWAK GROUP LTD" in text
+    assert "same person directs" in text and "specific SIC" in text
+    assert "not cleared" in text
+
+
+def test_legitimate_group_lowers_score_below_flag():
+    p = Pool()
+    group = _group(p)
+    total, evidence = score_members(group, p.context(), CFG)
+    legit = next(e for e in evidence if e.signal == "legitimate_group")
+    assert legit.contribution < 0
+    assert total < CFG.thresholds.flag_score
+    assert total - legit.contribution >= CFG.thresholds.flag_score  # would be flagged without
+
+
+def test_legitimate_group_needs_a_matching_brand():
+    p = Pool()
+    # shared stem but no director surname or UK parent with that stem
+    cos = _group(p, stem="ZENITH", people=[("Okafor", ["Ada"], 4, 1970)], parent=False)
+    assert legitimate_group(cos, p.context()).score == 0.0
+
+
+def test_nominees_and_generic_sic_weaken_it():
+    p = Pool()
+    nominees = [p.add(f"NOWAK {sfx} LTD", day=6, address=p.addr(42, "Group Road", "B2 2BB"),
+                      sic=["82990"], people=[person(i)], corporate=("NOWAK GROUP LTD", "12345678"))
+                for i, sfx in enumerate(("PROPERTIES", "HOMES", "ESTATES", "LETTINGS"))]
+    ev = legitimate_group(nominees, p.context())
+    assert 0 < ev.score < 0.5
+    assert any("appear on only one company" in m for m in ev.messages)
+
+
+def test_a_ring_imitating_a_group_is_lowered_not_vetoed():
+    p = Pool()
+    ring = [p.add(f"NOWAK {w} LTD", day=6, address=p.addr(42, "Group Road", "B2 2BB"),
+                  sic=["68100"], people=[("Nowak", ["Piotr"], 4, 1970), person(i, 2, 1988)],
+                  corporate=("NOWAK GROUP LTD", "12345678"))
+            for i, w in enumerate(["EIFFEL", "SPHINX", "LOUVRE", "PETRA", "TAJ", "KREMLIN"])]
+    total, evidence = score_members(ring, p.context(), CFG)
+    legit = next(e for e in evidence if e.signal == "legitimate_group")
+    assert legit.score > 0 and legit.contribution < 0
+    assert total >= CFG.thresholds.flag_score  # other evidence still flags it

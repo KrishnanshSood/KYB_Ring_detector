@@ -63,7 +63,7 @@ def test_cluster_signals_fired():
 def test_default_config_loads():
     cfg = load_config()
     assert set(cfg.weights) == set(SIGNALS)
-    assert cfg.weights["sic_homogeneity"] < min(
-        w for k, w in cfg.weights.items() if k != "sic_homogeneity"
-    )
+    positive = {k: w for k, w in cfg.weights.items() if w > 0}
+    assert cfg.weights["sic_homogeneity"] == min(positive.values())  # weakest signal
+    assert cfg.weights["legitimate_group"] < 0  # lowers the score, never raises it
     assert cfg.paths.theme_lexicon.exists()

@@ -17,6 +17,7 @@ SIGNAL_LABELS = {
     "birth_pattern": "Patterned birth data",
     "shared_address": "Shared address",
     "sic_homogeneity": "Identical SIC codes",
+    "legitimate_group": "Looks like a legitimate group (lowers score)",
 }
 
 
@@ -47,8 +48,8 @@ def cluster_markdown(c: Cluster, ctx: PoolContext, *, real: bool, max_rows: int 
     label = "Cluster for review" if real else "Flagged cluster"
     lines = [f"## {c.cluster_id}: {c.size} companies, score {c.score:.2f}", "",
              f"{label}. Signals: "
-             + ", ".join(f"{SIGNAL_LABELS[e.signal]} ({e.contribution:.2f})"
-                         for e in c.evidence if e.contribution > 0) + ".", ""]
+             + ", ".join(f"{SIGNAL_LABELS[e.signal]} ({e.contribution:+.2f})"
+                         for e in c.evidence if e.contribution != 0) + ".", ""]
     for e in c.evidence:
         if e.score <= 0:
             continue

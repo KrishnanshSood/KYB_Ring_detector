@@ -18,6 +18,7 @@ weights:
   birth_pattern: 1.5
   shared_address: 1.5
   sic_homogeneity: 0.3
+  legitimate_group: -3.0        # negative: lowers the score of family/corporate groups
 
 thresholds:
   flag_score: 2.5              # clusters scoring at or above this are flagged
