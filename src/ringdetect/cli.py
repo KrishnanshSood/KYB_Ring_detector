@@ -297,6 +297,7 @@ def calibrate(
     source: str = typer.Option("real", help="real or synthetic."),
     preset: str = typer.Option("realistic", help="Synthetic preset (with --source synthetic)."),
     pool: str = typer.Option("", help="Real pool folder (default: the most recent)."),
+    shuffles: int = typer.Option(200, help="Name shuffles for the chance model."),
 ) -> None:
     """Measure name_theme lift on ordinary linked groups and propose real-data thresholds."""
     import json
@@ -321,7 +322,7 @@ def calibrate(
         ds, out = load_dataset(cfg.paths.synthetic_dir / preset), cfg.paths.processed_dir / preset
     index = build_theme_index(load_lexicon(cfg.paths.theme_lexicon))
     with console.status("Building the pool and its linked groups..."):
-        r = name_lift_null(ds, cfg, index)
+        r = name_lift_null(ds, cfg, index, shuffles=shuffles)
 
     console.print(f"{source} pool {name}: {r['companies']:,} companies, {r['linked_groups']:,} "
                   f"linked groups (shared person or address), "
@@ -334,7 +335,9 @@ def calibrate(
     for L, sh in r["share_firing_at"].items():
         t.add_row(str(L), f"{sh['observed']:.2%}", f"{sh['chance']:.2%}")
     console.print(t)
-    console.print(f"Chance lift, 99th percentile over all groups: {r['chance_lift_p99']:.1f}")
+    console.print(f"Rule: the smallest lift at which shuffled names fire in at most "
+                  f"{r['chance_rate_target']:.1%} of groups ({r['chance_samples']:,} chance "
+                  f"samples).")
     console.print("Theme base rates: " + ", ".join(
         f"{k} {v:.2%}" for k, v in r["theme_base_rates"].items()))
     cur, prop = r["current"], r["proposed"]

@@ -11,10 +11,14 @@ evidence is mostly applied to.
 
 Chance model, no labels: shuffle company names across the pool (base rates stay
 the same, the link between a group and its names is broken) and measure the lift
-the same groups reach. `name_min_lift` must sit above what chance gives (its 99th
-percentile over all groups, several shuffles); `name_full_lift` stays at least
-twice that. The share of the real, unshuffled groups that would fire at each lift
-is reported next to it for inspection, but the proposal does not use it: those
+the same groups reach. `name_min_lift` is the smallest lift on a fixed grid at
+which shuffled names give name evidence to at most CHANCE_RATE of the groups (one
+in a thousand); `name_full_lift` stays at least twice that. A quantile rule does
+not work here: on a real pool fewer than 1% of groups carry any name pattern by
+chance, so every quantile below the 99.7th is zero.
+
+The share of the real, unshuffled groups that would fire at each lift is reported
+next to it for inspection, but the proposal does not use it: those
 groups include whatever rings the pool holds, so fitting to them would teach the
 detector to ignore exactly what it is looking for.
 
@@ -36,8 +40,8 @@ from ringdetect.models import Dataset
 from ringdetect.normalize.names import ThemeIndex
 
 GRID = [2, 3, 5, 8, 10, 15, 20, 30, 50, 75, 100, 150, 200]
-CHANCE_QUANTILE = 0.99
-SHUFFLES = 5
+CHANCE_RATE = 0.001
+SHUFFLES = 200  # enough chance samples to estimate a 99th percentile on a small pool
 
 
 def _quantile(values: list[float], q: float) -> float | None:
@@ -73,7 +77,8 @@ def _shuffled(ctx: PoolContext, rng: random.Random) -> PoolContext:
     return clone
 
 
-def name_lift_null(ds: Dataset, cfg: Config, index: ThemeIndex) -> dict:
+def name_lift_null(ds: Dataset, cfg: Config, index: ThemeIndex,
+                   shuffles: int = SHUFFLES) -> dict:
     relaxed = cfg.thresholds.model_copy(update={"name_min_lift": 1.0,
                                                 "name_full_lift": 1e9})
     ctx = PoolContext(ds, relaxed, index)
@@ -82,22 +87,25 @@ def name_lift_null(ds: Dataset, cfg: Config, index: ThemeIndex) -> dict:
     observed, kinds = _group_lifts(groups, ctx)
     rng = random.Random(cfg.seed)
     chance: list[float] = []
-    for _ in range(SHUFFLES):
+    for _ in range(shuffles):
         chance += _group_lifts(groups, _shuffled(ctx, rng))[0]
-    chance_q = _quantile(chance, CHANCE_QUANTILE) or 0.0
     cur_min, cur_full = cfg.thresholds.name_min_lift, cfg.thresholds.name_full_lift
-    prop_min = round(max(cur_min, chance_q), 1)
 
     def share(values: list[float], L: float) -> float:
         return sum(x >= L for x in values) / len(values) if values else 0.0
+
+    prop_min = next((float(L) for L in GRID
+                     if L >= cur_min and share(chance, L) <= CHANCE_RATE), float(GRID[-1]))
 
     return {
         "companies": ctx.n,
         "linked_groups": n,
         "groups_with_name_pattern": sum(x > 0 for x in observed),
         "pattern_kind": dict(kinds),
-        "shuffles": SHUFFLES,
-        "chance_lift_p99": chance_q,
+        "shuffles": shuffles,
+        "chance_samples": len(chance),
+        "chance_rate_target": CHANCE_RATE,
+        "chance_lift_quantiles": {q: _quantile(chance, q) for q in (0.99, 0.999)},
         "share_firing_at": {L: {"observed": share(observed, L), "chance": share(chance, L)}
                             for L in GRID},
         "current": {"name_min_lift": cur_min, "name_full_lift": cur_full,

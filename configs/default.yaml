@@ -82,8 +82,11 @@ companies_house:
   cache_dir: data/raw/cache  # gitignored: real records never leave data/
 
 # Threshold overrides used only on real data, from `ringdetect calibrate` on a real
-# pool. Empty until a real pool has been calibrated.
-real_thresholds: {}
+# pool. Calibrated on the Companies House incorporations of 2026-12-01 (2,476
+# companies, 41 linked groups, 200 name shuffles): at lift 5, shuffled names fire in
+# 0.32% of linked groups; at lift 15 in 0.098%, under the one-in-a-thousand target.
+real_thresholds:
+  name_min_lift: 15.0
 
 # Named overrides of `synth`. Evaluation is reported on both presets.
 #   default:   ~340 incorporations a day over 30 days (easy to inspect)
