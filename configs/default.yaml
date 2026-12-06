@@ -26,10 +26,21 @@ thresholds:
   burst_window_days: 3
   person_match_min_confidence: 0.85
   name_fuzzy_min_ratio: 90
-  # Addresses in the top N by company count are treated as formation agents / virtual offices
+  # An address is treated as a formation agent / virtual office when it is in the top N
+  # by company count AND hosts at least formation_agent_min_companies companies. The
+  # floor stops a 40-company ring address from being excused as an agent.
   formation_agent_top_n: 25
+  formation_agent_min_companies: 50
   formation_agent_weight: 0.2  # multiplier applied to address evidence from those addresses
+  # Officers on this many companies, or corporate secretaries, are service providers and
+  # never link companies.
+  service_provider_min_companies: 60
   edge_min_weight: 0.5         # graph edges below this are pruned before clustering
+  shared_address_max_people: 10  # correspondence addresses busier than this are not links
+  # Name theme / template lift over the pool base rate (see features/signals.py).
+  # Calibrate on real Companies House data in milestone 6.
+  name_min_lift: 5.0           # below this lift a theme or template scores 0
+  name_full_lift: 50.0         # at or above this lift it scores fully
 
 synth:
   n_companies: 10000          # benign background size; ring companies are added on top

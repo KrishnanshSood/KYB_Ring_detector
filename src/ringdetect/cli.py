@@ -111,10 +111,51 @@ def fetch(
 def detect(
     config: Path = ConfigOpt,
     source: str = typer.Option("synthetic", help="synthetic or real."),
+    preset: str = typer.Option("default", help="Synthetic preset to run on."),
+    top: int = typer.Option(5, help="Print the top N clusters with evidence."),
 ) -> None:
-    """Score candidate clusters and write data/processed/clusters.json."""
-    load_config(config)
-    _not_yet("detect", 4)
+    """Score candidate clusters; write data/processed/<preset>/clusters.json and .md."""
+    import time
+
+    from ringdetect.detect.pipeline import run_detection, write_outputs
+    from ringdetect.io import load_dataset
+    from ringdetect.normalize.names import build_theme_index, load_lexicon
+
+    cfg = load_config(config)
+    if source != "synthetic":
+        _not_yet("detect --source real", 6)
+    ds = load_dataset(cfg.paths.synthetic_dir / preset)
+    index = build_theme_index(load_lexicon(cfg.paths.theme_lexicon))
+    start = time.perf_counter()
+    with console.status(f"Detecting on preset {preset}..."):
+        result = run_detection(ds, cfg, index)
+    elapsed = time.perf_counter() - start
+    paths = write_outputs(result, cfg.paths.processed_dir / preset, real=False,
+                          title=f"Synthetic pool, preset {preset}")
+    console.print(f"{len(ds.companies):,} companies, {result.n_candidates:,} candidates, "
+                  f"{len(result.flagged)} flagged (score >= {cfg.thresholds.flag_score}) "
+                  f"in {elapsed:.1f}s")
+    for c in result.clusters[:top]:
+        _print_cluster(c, result.context)
+    console.print(f"Wrote {paths[0]} and {paths[1]}")
+
+
+def _print_cluster(c, ctx) -> None:
+    from ringdetect.explain.evidence import SIGNAL_LABELS
+
+    status = "FLAGGED" if c.flagged else "not flagged"
+    console.print(f"\n[bold]{c.cluster_id}[/bold]  score {c.score:.2f}  {status}  "
+                  f"{c.size} companies  (found by {', '.join(c.sources)})")
+    for e in c.evidence:
+        if e.score <= 0:
+            continue
+        console.print(f"  [cyan]{SIGNAL_LABELS[e.signal]}[/cyan] "
+                      f"{e.score:.2f} x {e.weight:g} = {e.contribution:.2f}")
+        for m in e.messages:
+            console.print(f"    - {m}")
+    names = [ctx.companies[cn].name for cn in c.company_numbers[:6]]
+    more = f" ... +{c.size - 6}" if c.size > 6 else ""
+    console.print(f"  [dim]{'; '.join(names)}{more}[/dim]")
 
 
 @app.command("eval")

@@ -101,6 +101,8 @@ class Evidence(BaseModel):
     score: float = Field(ge=0.0, le=1.0)
     messages: list[str] = Field(default_factory=list)
     details: dict = Field(default_factory=dict)
+    weight: float = 0.0        # from configs/default.yaml
+    contribution: float = 0.0  # weight * score, after scoring rules
 
     @field_validator("messages")
     @classmethod
@@ -114,6 +116,8 @@ class Cluster(BaseModel):
     cluster_id: str
     company_numbers: list[str]
     score: float = 0.0
+    flagged: bool = False
+    sources: list[str] = Field(default_factory=list)  # which candidate generators found it
     evidence: list[Evidence] = Field(default_factory=list)
 
     @property

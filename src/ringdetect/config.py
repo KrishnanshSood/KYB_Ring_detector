@@ -36,8 +36,13 @@ class Thresholds(BaseModel):
     person_match_min_confidence: float = 0.85
     name_fuzzy_min_ratio: int = 90
     formation_agent_top_n: int = 25
+    formation_agent_min_companies: int = 50
     formation_agent_weight: float = 0.2
+    service_provider_min_companies: int = 60
     edge_min_weight: float = 0.5
+    shared_address_max_people: int = 10
+    name_min_lift: float = 5.0
+    name_full_lift: float = 50.0
 
 
 class SizeRange(BaseModel):
