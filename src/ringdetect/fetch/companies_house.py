@@ -20,6 +20,12 @@ service.gov.uk and developer-specs...), December 2026:
   start_index and register_view are all marked required. 404 when none filed.
   Kinds: individual-, corporate-entity-, legal-person-, super-secure-person-with-
   significant-control, and the *-beneficial-owner kinds for overseas entities.
+- GET /officers/{officer_id}/appointments: items_per_page (up to 50), start_index;
+  items carry appointed_on, resigned_on, officer_role and appointed_to
+  (company_number, company_name, company_status). The officer id comes from the
+  officer's links.officer.appointments. PSC records have no such link.
+- GET /company/{n}: date_of_creation, company_status and accounts.last_accounts
+  (made_up_to, type) once accounts have been filed.
 """
 
 from __future__ import annotations
@@ -35,13 +41,24 @@ from pathlib import Path
 import httpx
 
 from ringdetect.fetch.cache import JsonCache
-from ringdetect.models import Address, Company, Dataset, Officer, OfficerKind, OfficerRole
+from ringdetect.models import (
+    Address,
+    Appointment,
+    Company,
+    CompanyProfile,
+    Dataset,
+    Officer,
+    OfficerKind,
+    OfficerRole,
+)
 from ringdetect.normalize.people import format_ch_name
 
 BASE_URL = "https://api.company-information.service.gov.uk"
 SEARCH_PATH = "/advanced-search/companies"
 SEARCH_PAGE = 5000
 LIST_PAGE = 100
+APPOINTMENTS_PAGE = 50     # the documented maximum for /officers/{id}/appointments
+APPOINTMENTS_MAX = 500     # people past this are formation agents; they never link
 
 
 class ApiKeyMissing(RuntimeError):
@@ -184,6 +201,33 @@ class CompaniesHouseClient:
         return self._paged(f"/company/{company_number}/persons-with-significant-control",
                            {"register_view": "false"})
 
+    def officer_appointments(self, officer_id: str, max_items: int = APPOINTMENTS_MAX
+                             ) -> list[dict]:
+        """Every appointment of one officer, in any company, current or past."""
+        items: list[dict] = []
+        path = f"/officers/{officer_id}/appointments"
+        while True:
+            status, body = self.get(path, {"items_per_page": APPOINTMENTS_PAGE,
+                                           "start_index": len(items)})
+            if status == 404 or not body:
+                return items
+            page = body.get("items", [])
+            items += page
+            total = int(body.get("total_results", len(items)) or 0)
+            if not page or len(items) >= min(total, max_items):
+                return items
+
+    def appointments_cached(self, officer_id: str) -> bool:
+        return self.cache.has(f"/officers/{officer_id}/appointments",
+                              {"items_per_page": APPOINTMENTS_PAGE, "start_index": 0})
+
+    def company_profile(self, company_number: str) -> dict | None:
+        status, body = self.get(f"/company/{company_number}")
+        return body if status == 200 else None
+
+    def profile_cached(self, company_number: str) -> bool:
+        return self.cache.has(f"/company/{company_number}", None)
+
     def first_page_cached(self, company_number: str) -> tuple[bool, bool]:
         off = self.cache.has(f"/company/{company_number}/officers",
                              {"items_per_page": LIST_PAGE, "start_index": 0})
@@ -256,6 +300,28 @@ def _date(v: str | None) -> date | None:
 
 def _tail(link: str | None) -> str | None:
     return link.rstrip("/").split("/")[-1] if link else None
+
+
+def appointment_from_item(it: dict) -> Appointment | None:
+    to = it.get("appointed_to") or {}
+    if not to.get("company_number"):
+        return None
+    return Appointment(company_number=to["company_number"],
+                       company_name=to.get("company_name") or "",
+                       role=it.get("officer_role") or "",
+                       appointed_on=_date(it.get("appointed_on")),
+                       resigned_on=_date(it.get("resigned_on")),
+                       company_status=to.get("company_status"))
+
+
+def profile_from_body(body: dict) -> CompanyProfile:
+    last = (body.get("accounts") or {}).get("last_accounts") or {}
+    return CompanyProfile(company_number=body["company_number"],
+                          name=body.get("company_name") or "",
+                          incorporation_date=_date(body.get("date_of_creation")),
+                          status=body.get("company_status"),
+                          last_accounts_made_up_to=_date(last.get("made_up_to")),
+                          last_accounts_type=last.get("type"))
 
 
 def company_from_search(it: dict) -> Company:

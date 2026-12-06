@@ -16,12 +16,24 @@ from datetime import date
 import networkx as nx
 
 from ringdetect.config import Thresholds
-from ringdetect.models import Company, Dataset, Officer, OfficerKind, OfficerRole
+from ringdetect.models import (
+    Appointment,
+    Company,
+    CompanyProfile,
+    Dataset,
+    Officer,
+    OfficerKind,
+    OfficerRole,
+)
 from ringdetect.normalize.addresses import NormalizedAddress, group_addresses, normalize_address
 from ringdetect.normalize.names import ThemeIndex, name_template, theme_hits
 from ringdetect.normalize.people import Resolution, resolve_officers
 
 LINK_ROLES = {OfficerRole.DIRECTOR, OfficerRole.PSC}
+# Appointment-history roles that are not a director-type role.
+NON_DIRECTOR_ROLES = {"secretary", "nominee-secretary", "corporate-secretary",
+                      "corporate-nominee-secretary", "judicial-factor", "receiver-and-manager",
+                      "cic-manager", "manager-appointed-under-the-caice-act"}
 
 
 @dataclass
@@ -38,6 +50,7 @@ class EntityInfo:
     place_registered: str | None = None
     confidence: float = 1.0
     service_provider: bool = False
+    source_ids: set[str] = field(default_factory=set)    # appointment-history ids
 
     @property
     def display_name(self) -> str:
@@ -69,6 +82,8 @@ class PoolContext:
 
         self.resolution = resolution or resolve_officers(ds.officers,
                                                          th.person_match_min_confidence)
+        self.appointments: dict[str, list[Appointment]] = ds.appointments
+        self.profiles: dict[str, CompanyProfile] = ds.profiles
         self._build_entities(ds)
         self._build_addresses(ds)
         self._build_names(ds, theme_index)
@@ -88,6 +103,8 @@ class PoolContext:
                     entity_id=eid, kind=o.officer_kind,
                     confidence=self.resolution.confidence.get(eid, 1.0))
             e.names[o.name] += 1
+            if o.source_officer_id:
+                e.source_ids.add(o.source_officer_id)
             e.companies.setdefault(o.company_number, set()).add(o.role.value)
             if o.dob_month and o.dob_year:
                 e.dob = (o.dob_month, o.dob_year)
@@ -114,6 +131,37 @@ class PoolContext:
             if eid and not self.entities[eid].service_provider:
                 out.add(eid)
         return out
+
+    def linking_entities(self, members) -> list[str]:
+        """Entities (people or corporate owners) on two or more of these companies."""
+        ms = set(members)
+        return [eid for eid in sorted({e for c in ms for e in self.company_entities(c)})
+                if len(self.entities[eid].link_companies() & ms) >= 2]
+
+    def appointment_history(self, eid: str) -> tuple[dict[str, Appointment], bool]:
+        """Company -> this entity's earliest director-type appointment there, from its
+        full appointment history when one was fetched (second value True), plus its
+        appointments in the pool. Without a history only the pool is known."""
+        e = self.entities[eid]
+        out: dict[str, Appointment] = {}
+        fetched = False
+        for sid in sorted(e.source_ids):
+            hist = self.appointments.get(sid)
+            if hist is None:
+                continue
+            fetched = True
+            for a in hist:
+                if a.appointed_on is None or a.role in NON_DIRECTOR_ROLES:
+                    continue
+                old = out.get(a.company_number)
+                if old is None or a.appointed_on < old.appointed_on:
+                    out[a.company_number] = a
+        for cn in e.link_companies():
+            if cn not in out:
+                c = self.companies[cn]
+                out[cn] = Appointment(company_number=cn, company_name=c.name,
+                                      appointed_on=c.incorporation_date)
+        return out, fetched
 
     # ---- addresses
 

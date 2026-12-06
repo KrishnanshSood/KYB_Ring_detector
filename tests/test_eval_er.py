@@ -43,6 +43,43 @@ def test_real_er_sample_is_blind_and_scores_labels(tmp_path):
         w = csv.DictWriter(fh, fieldnames=list(rows[0]))
         w.writeheader()
         w.writerows(rows)
-    r = score_labels(tmp_path)
+    r = score_labels(tmp_path, draws=2000)
     assert r["labelled"] == 40 and r["precision"] == 1.0
     assert r["recall_within_strata"] == 1.0
+    lo, hi = r["precision_interval_95"]
+    assert 0.8 < lo < hi <= 1.0                      # a perfect sample still has a width
+    for v in r["per_stratum"].values():
+        if v["interval_95"]:
+            assert 0.0 <= v["interval_95"][0] <= v["interval_95"][1] <= 1.0
+    assert score_labels(tmp_path, draws=2000) == r   # fixed seed: reproducible
+
+
+def test_score_is_weighted_by_stratum_size(tmp_path):
+    import csv
+    import json
+
+    import pytest
+
+    from ringdetect.evaluate.er_real import LABEL_COLUMN, score_labels
+
+    sizes = {"confident_merge": 1552, "borderline_merge": 97, "near_miss": 139}
+    plan = [("confident_merge", 35, 35), ("borderline_merge", 30, 24), ("near_miss", 35, 7)]
+    key, lab, i = [], [], 0
+    for stratum, n, same in plan:
+        for j in range(n):
+            i += 1
+            key.append({"pair_id": f"P{i:03d}", "stratum": stratum})
+            lab.append({"pair_id": f"P{i:03d}", LABEL_COLUMN: "y" if j < same else "n"})
+    for name, rows in (("pairs_key.csv", key), ("pairs_to_label.csv", lab)):
+        with open(tmp_path / name, "w", newline="", encoding="utf-8") as fh:
+            w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+            w.writeheader()
+            w.writerows(rows)
+    (tmp_path / "sample_meta.json").write_text(json.dumps({"stratum_sizes": sizes}))
+    r = score_labels(tmp_path, draws=4000)
+    tp = 1552 * 1.0 + 97 * 0.8
+    assert r["precision"] == pytest.approx(tp / (1552 + 97))
+    assert r["recall_within_strata"] == pytest.approx(tp / (tp + 139 * 0.2))
+    lo, hi = r["recall_interval_95"]
+    assert lo < r["recall_within_strata"] < hi
+    assert r["per_stratum"]["borderline_merge"]["same_person_rate"] == pytest.approx(0.8)

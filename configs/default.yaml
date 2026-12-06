@@ -22,9 +22,22 @@ weights:
 
 thresholds:
   flag_score: 2.5              # clusters scoring at or above this are flagged
+  # Shared officers + shared address together count at most this (see detect/scoring.py).
+  # Chosen on the 1 to 4 December 2026 design pools: below flag_score by more than SIC
+  # (0.3) and a generic name template (0.375) give together.
+  link_cap: 1.8
   min_cluster_size: 3
   max_cluster_size: 200        # larger components are treated as hubs and split
   burst_window_days: 3
+  # Incorporation burst counts a linking officer's appointments in burst_window_days from
+  # their full Companies House appointment history (not the pool). Chosen on the 1 to 4
+  # December 2026 design pools: of 96 linking officers with a history, 3 in 4 had at most
+  # 5 appointments in their busiest 3-day window, 9 in 10 at most 9.
+  burst_min_appointments: 5     # at or below this, burst scores 0
+  burst_full_appointments: 10   # at or above this, full score
+  # Legitimate group: an older company sharing the brand word counts when incorporated
+  # this many days before the newest member and it has filed (non-dormant) accounts.
+  legit_older_company_days: 365
   person_match_min_confidence: 0.85
   name_fuzzy_min_ratio: 90
   # An address is treated as a formation agent / virtual office when it is in the top N

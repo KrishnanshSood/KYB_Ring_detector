@@ -88,9 +88,9 @@ class Officer(BaseModel):
     # Corporate officers only.
     registration_number: str | None = None
     place_registered: str | None = None
-    # Real data only: the id in Companies House's /officers/{id}/appointments link.
-    # Detection never reads it (resolution must stand on its own); it helps when
-    # hand-labelling entity-resolution pairs.
+    # The id in Companies House's /officers/{id}/appointments link (synthetic data
+    # draws one per person). Resolution never reads it: matching records must stand
+    # on its own. It is used only to look up the officer's appointment history.
     source_officer_id: str | None = None
 
     @property
@@ -135,9 +135,45 @@ class Cluster(BaseModel):
         return [e.signal for e in self.evidence if e.score > 0]
 
 
+class Appointment(BaseModel):
+    """One entry of an officer's full appointment history, inside or outside the pool."""
+
+    company_number: str
+    company_name: str = ""
+    role: str = "director"
+    appointed_on: date | None = None
+    resigned_on: date | None = None
+    company_status: str | None = None
+
+
+class CompanyProfile(BaseModel):
+    """A company outside the pool, looked up for the legitimate-group signal."""
+
+    company_number: str
+    name: str = ""
+    incorporation_date: date | None = None
+    status: str | None = None
+    last_accounts_made_up_to: date | None = None
+    last_accounts_type: str | None = None
+
+    @property
+    def has_filed_accounts(self) -> bool:
+        """Accounts on file that report trading: dormant accounts do not count, since
+        a dormant shell with an old name is exactly what a ring could hold."""
+        return (self.last_accounts_made_up_to is not None
+                and (self.last_accounts_type or "").lower() not in ("dormant", "null", ""))
+
+
 class Dataset(BaseModel):
-    """A pool of companies and their officers, synthetic or real."""
+    """A pool of companies and their officers, synthetic or real.
+
+    appointments: full appointment history by source_officer_id, only for officers
+    who link companies in a candidate group. profiles: older companies from those
+    histories that share a brand word with the group.
+    """
 
     companies: list[Company] = Field(default_factory=list)
     officers: list[Officer] = Field(default_factory=list)
     source: str = "synthetic"
+    appointments: dict[str, list[Appointment]] = Field(default_factory=dict)
+    profiles: dict[str, CompanyProfile] = Field(default_factory=dict)

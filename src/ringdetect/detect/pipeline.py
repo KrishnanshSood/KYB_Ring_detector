@@ -163,21 +163,25 @@ def merge_linked(chosen: list[Cluster], ctx: PoolContext, cfg: Config,
     return out
 
 
-def run_detection(ds: Dataset, cfg: Config, theme_index: ThemeIndex,
-                  disabled: frozenset[str] = frozenset(),
-                  context: PoolContext | None = None,
-                  resolution: Resolution | None = None) -> DetectionResult:
-    ctx = context or PoolContext(ds, cfg.thresholds, theme_index, resolution)
-    g = build_graph(ctx)
-    candidates = graph_candidates(g, ctx, cfg.seed) + name_candidates(ctx)
+def candidate_groups(ctx: PoolContext, cfg: Config) -> dict[tuple[str, ...], list[str]]:
+    """Every candidate group (sorted members) with the generators that proposed it."""
+    candidates = graph_candidates(build_graph(ctx), ctx, cfg.seed) + name_candidates(ctx)
     if cfg.thresholds.theme_blocks:
         candidates += theme_block_candidates(ctx)
-
     merged: dict[tuple[str, ...], list[str]] = {}
     for cand in candidates:
         merged.setdefault(tuple(cand.members), [])
         if cand.source not in merged[tuple(cand.members)]:
             merged[tuple(cand.members)].append(cand.source)
+    return merged
+
+
+def run_detection(ds: Dataset, cfg: Config, theme_index: ThemeIndex,
+                  disabled: frozenset[str] = frozenset(),
+                  context: PoolContext | None = None,
+                  resolution: Resolution | None = None) -> DetectionResult:
+    ctx = context or PoolContext(ds, cfg.thresholds, theme_index, resolution)
+    merged = candidate_groups(ctx, cfg)
     scored = [score_cluster("tmp", list(m), src, ctx, cfg, disabled)
               for m, src in sorted(merged.items())]
     kept = absorb_subsets(scored)

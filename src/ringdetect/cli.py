@@ -160,6 +160,68 @@ def fetch(
     console.print(f"Wrote {out / 'dataset.json'} (gitignored)")
 
 
+@app.command("fetch-history")
+def fetch_history(
+    pool: str = typer.Option(..., help="Real pool folder under data/raw/companies_house."),
+    config: Path = ConfigOpt,
+    yes: bool = typer.Option(False, "--yes", help="Fetch after printing the plan."),
+) -> None:
+    """Appointment histories of officers who link companies in candidate groups (cached).
+
+    The incorporation-burst and legitimate-group signals read them. Prints the
+    request plan first; fetches only with --yes.
+    """
+    from ringdetect.detect.pipeline import candidate_groups
+    from ringdetect.features.graph import PoolContext
+    from ringdetect.fetch.cache import JsonCache
+    from ringdetect.fetch.companies_house import (
+        ApiKeyMissing,
+        CompaniesHouseClient,
+        RateLimiter,
+        read_api_key,
+    )
+    from ringdetect.fetch.history import fetch_histories, history_targets, plan_histories
+    from ringdetect.io import load_dataset, save_histories
+    from ringdetect.normalize.names import build_theme_index, load_lexicon
+
+    cfg = load_config(config).for_real_data()
+    folder = cfg.paths.raw_dir / "companies_house" / pool
+    ds = load_dataset(folder)
+    index = build_theme_index(load_lexicon(cfg.paths.theme_lexicon))
+    with console.status("Building candidate groups..."):
+        ctx = PoolContext(ds, cfg.thresholds, index)
+        groups = [list(m) for m in candidate_groups(ctx, cfg)]
+    ch = cfg.companies_house
+    try:
+        key = read_api_key()
+    except ApiKeyMissing as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+    client = CompaniesHouseClient(key, JsonCache(ch.cache_dir),
+                                  RateLimiter(ch.max_requests, ch.window_seconds))
+    try:
+        plan = plan_histories(client, history_targets(ctx, groups))
+        console.print(f"Pool {pool}: {len(groups):,} candidate groups; [bold]{plan.officers:,}"
+                      f"[/bold] linking officers with an appointments link "
+                      f"({plan.officers_cached:,} cached). About {plan.requests:,} requests "
+                      f"plus one profile per older brand-sharing company, about "
+                      f"{plan.minutes:.0f} minutes.")
+        if not yes:
+            console.print("Nothing fetched. Rerun with --yes.")
+            return
+        with console.status("Fetching histories...") as status:
+            counts = fetch_histories(client, ctx, groups, progress=lambda what, n, total:
+                                     status.update(f"{what}: {n:,}/{total:,}, "
+                                                   f"{client.stats.requests:,} requests"))
+    finally:
+        client.close()
+    path = save_histories(ds, folder)
+    console.print(f"{counts['officers']:,} officers, {counts['appointments']:,} appointments, "
+                  f"{counts['profiles']:,} company profiles. Requests made: "
+                  f"{client.stats.requests:,}, cache hits: {client.stats.cache_hits:,}, status "
+                  f"codes {client.stats.status}. Wrote {path} (gitignored)")
+
+
 @app.command()
 def detect(
     config: Path = ConfigOpt,
@@ -398,14 +460,23 @@ def er_score(config: Path = ConfigOpt) -> None:
 
     cfg = load_config(config)
     r = score_labels(cfg.paths.processed_dir / "real" / "er_labels")
+
+    def fmt(x, ci=None) -> str:
+        if x is None:
+            return "n/a"
+        return f"{x:.3f}" + (f" (95% interval {ci[0]:.3f} to {ci[1]:.3f})" if ci else "")
+
+    meaning = {"confident_merge": "precision of these merges",
+               "borderline_merge": "precision of these merges",
+               "near_miss": "share that were the same person (missed matches)"}
     for k, v in r["per_stratum"].items():
-        rate = "n/a" if v["same_person_rate"] is None else f"{v['same_person_rate']:.2f}"
         console.print(f"{k}: {v['y']} same, {v['n']} different, {v['unsure']} unsure "
-                      f"(pool {v['pool_size']:,}); same-person rate {rate}")
-    fmt = lambda x: "n/a" if x is None else f"{x:.3f}"  # noqa: E731
+                      f"(stratum size {v['pool_size']:,}); {meaning[k]} "
+                      f"{fmt(v['same_person_rate'], v['interval_95'])}")
     console.print(f"Labelled {r['labelled']} pairs ({r['unsure_or_blank']} unsure or blank). "
-                  f"Precision of merges {fmt(r['precision'])}; recall within the sampled "
-                  f"strata {fmt(r['recall_within_strata'])} (weighted by stratum size).")
+                  f"Weighted by stratum size: precision of merges "
+                  f"{fmt(r['precision'], r['precision_interval_95'])}; recall within the "
+                  f"sampled strata {fmt(r['recall_within_strata'], r['recall_interval_95'])}.")
 
 
 @app.command("eval-er")

@@ -18,8 +18,10 @@ from ringdetect.features.signals import (
 )
 from ringdetect.models import (
     Address,
+    Appointment,
     Cluster,
     Company,
+    CompanyProfile,
     Dataset,
     Officer,
     OfficerKind,
@@ -43,6 +45,8 @@ class Pool:
     def __init__(self, background: int = 120, days: int = 30):
         self.companies: list[Company] = []
         self.officers: list[Officer] = []
+        self.appointments: dict[str, list[Appointment]] = {}
+        self.profiles: dict[str, CompanyProfile] = {}
         for i in range(background):
             self.add(name=f"{WORDS[i % 18]} {SURNAMES[(i * 7) % 18].upper()} {i} SERVICES LTD",
                      day=i % days, address=self.addr(1000 + i), sic=[f"{10000 + i % 50}"],
@@ -66,7 +70,9 @@ class Pool:
                     role=role, dob_month=month, dob_year=year, nationality="British",
                     country_of_residence="England", company_number=cn, appointed_on=d,
                     correspondence_address=corr or self.addr(5000 + len(self.officers),
-                                                             "Home Lane", "LS1 1AA")))
+                                                             "Home Lane", "LS1 1AA"),
+                    source_officer_id=(f"sid:{surname}:{forenames[0]}"
+                                       if role == OfficerRole.DIRECTOR else None)))
         for ent, role in ((corporate, OfficerRole.PSC), (secretary, OfficerRole.SECRETARY)):
             if ent:
                 self.officers.append(Officer(
@@ -76,8 +82,28 @@ class Pool:
                     correspondence_address=self.addr(1, "Shell Street", "SW1 1AA")))
         return cn
 
+    def give_history(self, who, extra_days=(), older=()) -> None:
+        """A fetched appointment history for person `who`: their directorships in the
+        pool, plus appointments outside it on `extra_days` (offsets from START), plus
+        older companies given as (name, incorporated, accounts type or None)."""
+        sid = f"sid:{who[0]}:{who[1][0]}"
+        apps = [Appointment(company_number=o.company_number, appointed_on=o.appointed_on)
+                for o in self.officers if o.source_officer_id == sid]
+        for i, d in enumerate(extra_days):
+            apps.append(Appointment(company_number=f"X{i:07d}", company_name=f"OTHER {i} LTD",
+                                    appointed_on=START + timedelta(days=d)))
+        for j, (name, inc, accounts) in enumerate(older):
+            cn = f"OLD{j:05d}"
+            apps.append(Appointment(company_number=cn, company_name=name, appointed_on=inc))
+            self.profiles[cn] = CompanyProfile(
+                company_number=cn, name=name, incorporation_date=inc,
+                last_accounts_made_up_to=date(2025, 12, 31) if accounts else None,
+                last_accounts_type=accounts)
+        self.appointments[sid] = apps
+
     def context(self) -> PoolContext:
-        ds = Dataset(companies=self.companies, officers=self.officers)
+        ds = Dataset(companies=self.companies, officers=self.officers,
+                     appointments=self.appointments, profiles=self.profiles)
         return PoolContext(ds, CFG.thresholds, INDEX)
 
 
@@ -89,37 +115,93 @@ def person(i, month=None, year=None):
 # --------------------------------------------------------------------------- burst
 
 
-def test_same_day_burst_scores_and_explains():
+BOSS = ("Quayle", ["Martin"], 6, 1971)
+
+
+def test_burst_counts_the_officers_full_history():
     p = Pool()
-    ring = [p.add(f"RING {i} LTD", day=5, address=p.addr(9000 + i)) for i in range(6)]
-    ev = incorporation_burst(ring, p.context())
-    assert ev.score > 0.9
-    assert any("6 of 6 companies incorporated on 2026-11-07" in m for m in ev.messages)
+    group = [p.add(f"PLAIN {i} LTD", day=5, address=p.addr(9000 + i), people=[BOSS])
+             for i in range(4)]
+    # 4 companies in the pool: not unusual on its own
+    assert incorporation_burst(group, p.context()).score == 0.0
+    # the history shows 8 more appointments in the same 3 days, outside the pool
+    p.give_history(BOSS, extra_days=[5, 5, 5, 6, 6, 6, 7, 7])
+    ev = incorporation_burst(group, p.context())
+    assert ev.score == pytest.approx(1.0)
+    assert "was appointed to 12 companies between 2026-11-07 and 2026-11-09" in ev.messages[0]
+    assert "4 of them in this group of 4" in ev.messages[0]
+    assert "full appointment history" in ev.messages[0]
 
 
-def test_spread_out_companies_are_not_a_burst():
+def test_burst_does_not_depend_on_the_pool_length():
+    scores = []
+    for days in (30, 1):
+        p = Pool(days=days)
+        group = [p.add(f"PLAIN {i} LTD", day=0, address=p.addr(9000 + i), people=[BOSS])
+                 for i in range(4)]
+        p.give_history(BOSS, extra_days=[0, 0, 1, 1])
+        scores.append(incorporation_burst(group, p.context()).score)
+    assert scores[0] == scores[1] > 0
+
+
+def test_a_few_companies_on_one_day_are_not_a_burst():
     p = Pool()
-    spread = [p.add(f"SPREAD {i} LTD", day=i * 5, address=p.addr(9000 + i)) for i in range(6)]
-    assert incorporation_burst(spread, p.context()).score == 0.0
+    group = [p.add(f"OWNER {i} LTD", day=5, address=p.addr(9000 + i), people=[BOSS])
+             for i in range(3)]
+    p.give_history(BOSS, older=[("OLD TRADING LTD", date(2015, 3, 1), "micro-entity")])
+    assert incorporation_burst(group, p.context()).score == 0.0
 
 
-def test_burst_is_weaker_when_the_pool_spans_few_days():
-    wide, narrow = Pool(days=30), Pool(days=4)
-    a = [wide.add(f"R{i} LTD", day=1 + i % 3, address=wide.addr(9000 + i)) for i in range(6)]
-    b = [narrow.add(f"R{i} LTD", day=1 + i % 3, address=narrow.addr(9000 + i))
-         for i in range(6)]
-    assert incorporation_burst(a, wide.context()).score > \
-        incorporation_burst(b, narrow.context()).score
-
-
-def test_burst_alone_is_down_weighted_in_scoring():
+def test_spread_out_appointments_are_not_a_burst():
     p = Pool()
-    ring = [p.add(f"PLAIN {i} LTD", day=5, address=p.addr(9000 + i)) for i in range(5)]
-    total, evidence = score_members(ring, p.context(), CFG)
-    burst = next(e for e in evidence if e.signal == "incorporation_burst")
-    assert burst.contribution < 0.5 * burst.weight * burst.score + 1e-9
-    assert any("burst alone counts for little" in m for m in burst.messages)
+    group = [p.add(f"SPREAD {i} LTD", day=i * 5, address=p.addr(9000 + i), people=[BOSS])
+             for i in range(6)]
+    p.give_history(BOSS)
+    assert incorporation_burst(group, p.context()).score == 0.0
+
+
+def test_burst_needs_someone_linking_the_companies():
+    p = Pool()
+    ring = [p.add(f"RING {i} LTD", day=5, address=p.addr(9000 + i), people=[person(i)])
+            for i in range(8)]
+    assert incorporation_burst(ring, p.context()).score == 0.0
+
+
+def test_burst_without_a_history_says_so():
+    p = Pool()
+    group = [p.add(f"SHELL {i} LTD", day=5, address=p.addr(9000 + i), people=[person(i)],
+                   corporate=("FAR AWAY HOLDINGS LTD", "FA1")) for i in range(9)]
+    ev = incorporation_burst(group, p.context())
+    assert ev.score > 0
+    assert "appointment history not available, counted from the pool only" in ev.messages[0]
+
+
+# --------------------------------------------------------------------------- link cap
+
+
+def test_one_person_and_one_address_alone_stay_below_review():
+    p = Pool()
+    addr = p.addr(77, "Owner Road", "B1 1AA")
+    group = [p.add(f"{w} LTD", day=5, address=addr, sic=["68209"], people=[BOSS])
+             for w in ("ALPHA HOMES", "BRAVO LETTINGS", "CHARLIE ESTATES")]
+    p.give_history(BOSS)
+    total, evidence = score_members(group, p.context(), CFG)
+    by = {e.signal: e for e in evidence}
+    assert by["shared_officers"].score > 0.9 and by["shared_address"].score == 1.0
+    links = by["shared_officers"].contribution + by["shared_address"].contribution
+    assert links == pytest.approx(CFG.thresholds.link_cap)
+    assert any("together count at most 1.8" in m for m in by["shared_officers"].messages)
     assert total < CFG.thresholds.flag_score
+
+
+def test_a_person_and_address_plus_a_burst_reach_review():
+    p = Pool()
+    addr = p.addr(77, "Owner Road", "B1 1AA")
+    group = [p.add(f"{w} {i} LTD", day=5, address=addr, people=[BOSS])
+             for i, w in enumerate(["ALPHA", "BRAVO", "CHARLIE", "DELTA"])]
+    p.give_history(BOSS, extra_days=[5] * 8)
+    total, _ = score_members(group, p.context(), CFG)
+    assert total >= CFG.thresholds.flag_score
 
 
 # --------------------------------------------------------------------------- officers
@@ -320,13 +402,44 @@ def test_legitimate_group_lowers_score_below_flag():
     legit = next(e for e in evidence if e.signal == "legitimate_group")
     assert legit.contribution < 0
     assert total < CFG.thresholds.flag_score
-    assert total - legit.contribution >= CFG.thresholds.flag_score  # would be flagged without
 
 
 def test_legitimate_group_needs_a_matching_brand():
     p = Pool()
     # shared stem but no director surname or UK parent with that stem
     cos = _group(p, stem="ZENITH", people=[("Okafor", ["Ada"], 4, 1970)], parent=False)
+    assert legitimate_group(cos, p.context()).score == 0.0
+
+
+def test_an_older_brand_company_with_accounts_counts():
+    p = Pool()
+    who = ("Okafor", ["Ada"], 4, 1970)
+    cos = _group(p, stem="ZENITH", people=[who], parent=False)
+    p.give_history(who, older=[("ZENITH TRADING LIMITED", date(2012, 5, 1),
+                                "total-exemption-full")])
+    ev = legitimate_group(cos, p.context())
+    assert ev.score > 0
+    assert "older company ZENITH TRADING LIMITED (incorporated in 2012" in ev.messages[0]
+
+
+@pytest.mark.parametrize("incorporated, accounts", [
+    (date(2012, 5, 1), "dormant"),          # a dormant shell does not count
+    (date(2012, 5, 1), None),               # nor one with no accounts filed
+    (date(2026, 6, 1), "micro-entity"),     # nor one less than a year older
+])
+def test_older_company_must_be_old_and_trading(incorporated, accounts):
+    p = Pool()
+    who = ("Okafor", ["Ada"], 4, 1970)
+    cos = _group(p, stem="ZENITH", people=[who], parent=False)
+    p.give_history(who, older=[("ZENITH TRADING LIMITED", incorporated, accounts)])
+    assert legitimate_group(cos, p.context()).score == 0.0
+
+
+def test_a_shared_brand_word_alone_is_not_legitimate():
+    p = Pool()
+    who = ("Okafor", ["Ada"], 4, 1970)
+    cos = _group(p, stem="ZENITH", people=[who], parent=False)
+    p.give_history(who, older=[("UNRELATED BAKERY LIMITED", date(2010, 1, 1), "full")])
     assert legitimate_group(cos, p.context()).score == 0.0
 
 
@@ -346,6 +459,7 @@ def test_a_ring_imitating_a_group_is_lowered_not_vetoed():
                   sic=["68100"], people=[("Nowak", ["Piotr"], 4, 1970), person(i, 2, 1988)],
                   corporate=("NOWAK GROUP LTD", "12345678"))
             for i, w in enumerate(["EIFFEL", "SPHINX", "LOUVRE", "PETRA", "TAJ", "KREMLIN"])]
+    p.give_history(("Nowak", ["Piotr"], 4, 1970), extra_days=[6] * 6)  # and a burst
     total, evidence = score_members(ring, p.context(), CFG)
     legit = next(e for e in evidence if e.signal == "legitimate_group")
     assert legit.score > 0 and legit.contribution < 0
@@ -413,7 +527,7 @@ def test_shared_person_with_shared_address_counts_full():
                for i, w in enumerate(["ARBOUR", "BRAMBLE", "CINDER", "DUNE", "EMBER"])]
     _, evidence = score_members(members, p.context(), CFG)
     officers = next(e for e in evidence if e.signal == "shared_officers")
-    assert officers.contribution == round(CFG.weights["shared_officers"] * officers.score, 3)
+    assert not any("half weight" in m for m in officers.messages)
 
 
 def test_flagged_pieces_of_one_network_are_merged():
@@ -523,8 +637,8 @@ def test_plural_brand_matches_a_uk_parent():
     from ringdetect.features.signals import legitimate_group
 
     p = Pool()
-    parent = ("QUENBERRY FIELDS PROPERTY GROUP LIMITED", "16999002")
-    owners = [("Ashgrove", ["Adam"], 2, 1981), ("Pellow", ["David"], 8, 1966)]
+    parent = ("QUENBERRY FIELDS PROPERTY GROUP LIMITED", "16999001")
+    owners = [("Ashgrove", ["Tamsin"], 2, 1981), ("Pellow", ["Oskar"], 8, 1966)]
     members = [p.add(n, day=4, address=p.addr(6, "Fictional Square", "ZZ1 1ZZ"),
                      people=owners, corporate=parent, sic=["68100"])
                for n in ("QUENBERRY FIELDS LTD", "QUENBERRYS (NORTH) LIMITED",

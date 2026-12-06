@@ -221,6 +221,8 @@ def _plant(b: PoolBuilder, ring_id: str, difficulty: str, size: int,
     if has("shared_officers"):
         controllers = [b.new_person() for _ in range(1 if difficulty != "medium"
                                                      else rng.choice([1, 2]))]
+        for ctrl in controllers:
+            b.history_role[ctrl.pid] = "ring_controller"
     nominee_dobs = _birth_dates(b, size, difficulty, ring.notes) if has("birth_pattern") else []
     shared_nationality = b.weighted(vocab.NATIONALITIES) if difficulty == "easy" else None
 
@@ -256,6 +258,7 @@ def _plant(b: PoolBuilder, ring_id: str, difficulty: str, size: int,
             if shared_nationality:
                 overrides["nationality"] = shared_nationality
             nominee = b.new_person(**overrides)
+            b.history_role[nominee.pid] = "ring_nominee"
             b.appoint_person(c, nominee, OfficerRole.DIRECTOR, corr=address)
             directors.append(nominee)
         if not directors:  # nothing planted on people: look like a benign company

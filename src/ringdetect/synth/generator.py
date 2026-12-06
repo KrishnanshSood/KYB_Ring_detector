@@ -106,6 +106,9 @@ class PoolBuilder:
         self.entities: list[Entity] = []
         self.namesake_pairs: list[tuple[str, str]] = []
         self._counter = 0
+        # For appointment histories (synth/history.py); no effect on the pool itself.
+        self.history_role: dict[str, str] = {}   # pid -> ring_controller | ring_nominee | group
+        self.group_brand: dict[str, str] = {}    # pid -> brand of a legitimate group
 
     # ---- basics
 
@@ -476,6 +479,9 @@ def add_benign_group(b: PoolBuilder, agents: list[FormationAgent]) -> list[Draft
         address = b.new_address("office")
     parent = b.new_entity(f"{brand} GROUP {b.legal_suffix()}", address=address)
     directors = [b.new_person() for _ in range(rng.choice([1, 2]))]
+    for p in directors:
+        b.history_role[p.pid] = "group"
+        b.group_brand[p.pid] = brand
     day = b.random_day()
     days = [day]
     if rng.random() < 0.2 and len(b.days) > 1:  # two-day group, kept inside the window
@@ -504,7 +510,8 @@ def add_benign_group(b: PoolBuilder, agents: list[FormationAgent]) -> list[Draft
 
 def generate(cfg: SynthConfig, seed: int, lexicon: dict[str, list[str]]) -> tuple[Dataset, Labels]:
     """Build a full synthetic pool: benign background plus planted rings."""
-    from ringdetect.synth.rings import plant_rings  # local import: rings uses this module
+    from ringdetect.synth.history import add_histories  # local imports: both use this module
+    from ringdetect.synth.rings import plant_rings
 
     rng = random.Random(seed)
     b = PoolBuilder(cfg, rng, lexicon)
@@ -518,6 +525,8 @@ def generate(cfg: SynthConfig, seed: int, lexicon: dict[str, list[str]]) -> tupl
     ring_drafts = plant_rings(b, lexicon, agents)
 
     dataset, key_to_number, officer_entity = b.finalize()
+    # Its own random stream: the pool is identical with or without histories.
+    add_histories(b, dataset, officer_entity, random.Random(seed * 7919 + 1))
     labels = Labels(
         seed=seed,
         rings=[

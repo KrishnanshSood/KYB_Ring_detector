@@ -61,6 +61,20 @@ PSC_SECRET = {"kind": "super-secure-person-with-significant-control",
               "description": "super-secure-persons-with-significant-control"}
 
 
+def _appt(number, name, day):
+    return {"appointed_on": day, "officer_role": "director", "name": "STONE, Hao",
+            "appointed_to": {"company_number": number, "company_name": name,
+                             "company_status": "active"}}
+
+
+APPOINTMENTS = [_appt(f"{16000001 + i}", "NILE TRADING LTD", "2026-11-03") for i in range(3)] + [
+    _appt("01111111", "NILE HOLDINGS LIMITED", "2010-02-01"),
+    _appt("02222222", "UNRELATED BAKERY LTD", "2015-06-01")]
+OLD_PROFILE = {"company_number": "01111111", "company_name": "NILE HOLDINGS LIMITED",
+               "company_status": "active", "date_of_creation": "2010-02-01",
+               "accounts": {"last_accounts": {"made_up_to": "2025-12-31", "type": "full"}}}
+
+
 class FakeApi:
     """Serves documented response shapes and records every request."""
 
@@ -83,6 +97,11 @@ class FakeApi:
         if path.endswith("/officers"):
             return httpx.Response(200, json={"items": [OFFICER, CORP_OFFICER],
                                              "total_results": 2, "kind": "officer-list"})
+        if path == "/officers/XyZ987/appointments":
+            return httpx.Response(200, json={"items": APPOINTMENTS, "total_results": 5,
+                                             "items_per_page": 50, "start_index": 0})
+        if path == "/company/01111111":
+            return httpx.Response(200, json=OLD_PROFILE)
         if path.endswith("/persons-with-significant-control"):
             if self.psc_status == 404:
                 return httpx.Response(404, json={"errors": []})
@@ -234,3 +253,32 @@ def test_real_thresholds_apply_to_real_data_only():
     cfg.real_thresholds = {"no_such_threshold": 1.0}
     with pytest.raises(ValueError):
         cfg.for_real_data()
+
+
+def test_histories_for_linking_officers_and_brand_profiles(tmp_path):
+    from ringdetect.config import load_config
+    from ringdetect.detect.pipeline import candidate_groups
+    from ringdetect.features.graph import PoolContext
+    from ringdetect.fetch.history import fetch_histories, history_targets
+    from ringdetect.io import load_dataset, save_dataset, save_histories
+    from ringdetect.normalize.names import build_theme_index, load_lexicon
+
+    api = FakeApi(companies=3)
+    c = client(tmp_path, api)
+    _, items = plan_fetch(c, date(2026, 11, 3), date(2026, 11, 3), ["ltd"])
+    ds, _ = fetch_pool(c, items)
+    cfg = load_config().for_real_data()
+    ctx = PoolContext(ds, cfg.thresholds, build_theme_index(load_lexicon(
+        cfg.paths.theme_lexicon)))
+    groups = [list(m) for m in candidate_groups(ctx, cfg)]
+    assert history_targets(ctx, groups) == ["XyZ987"]   # the one officer who links them
+    counts = fetch_histories(c, ctx, groups)
+    assert counts == {"officers": 1, "profiles": 1, "appointments": 5}
+    q = next(r for r in api.calls if "appointments" in r.url.path).url.params
+    assert q["items_per_page"] == "50"
+    assert set(ds.profiles) == {"01111111"}             # only the brand-sharing company
+    assert ds.profiles["01111111"].has_filed_accounts
+    save_dataset(ds, tmp_path / "pool")
+    save_histories(ds, tmp_path / "pool")
+    back = load_dataset(tmp_path / "pool")
+    assert back.appointments == ds.appointments and back.profiles == ds.profiles

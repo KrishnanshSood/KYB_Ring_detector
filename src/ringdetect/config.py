@@ -31,9 +31,13 @@ class Paths(BaseModel):
 
 class Thresholds(BaseModel):
     flag_score: float = 2.5
+    link_cap: float = 1.8
     min_cluster_size: int = 3
     max_cluster_size: int = 200
     burst_window_days: int = 3
+    burst_min_appointments: float = 5.0
+    burst_full_appointments: float = 10.0
+    legit_older_company_days: int = 365
     person_match_min_confidence: float = 0.85
     name_fuzzy_min_ratio: int = 90
     formation_agent_top_n: int = 25

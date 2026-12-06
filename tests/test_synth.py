@@ -156,3 +156,33 @@ def test_realistic_preset_density():
 def test_unknown_preset_is_rejected():
     with pytest.raises(ValueError):
         load_config().synth_preset("nope")
+
+
+def test_appointment_histories_match_the_register_shape(pool):
+    ds, labels = pool
+    by_sid = ds.appointments
+    for o in ds.officers:
+        if o.role == OfficerRole.DIRECTOR and o.officer_kind == OfficerKind.INDIVIDUAL:
+            assert o.source_officer_id in by_sid
+            assert o.company_number in {a.company_number for a in by_sid[o.source_officer_id]}
+        if o.role == OfficerRole.PSC:
+            assert o.source_officer_id is None     # PSC records carry no appointments link
+    pool_numbers = {c.company_number for c in ds.companies}
+    earlier = [a for apps in by_sid.values() for a in apps
+               if a.company_number not in pool_numbers]
+    assert earlier and all(a.company_number in ds.profiles for a in earlier)
+    with_history = sum(1 for apps in by_sid.values()
+                       if any(a.company_number not in pool_numbers for a in apps))
+    assert 0.2 < with_history / len(by_sid) < 0.6
+
+
+def test_histories_leave_the_pool_unchanged(monkeypatch):
+    from ringdetect.synth import history
+
+    with_hist, _ = _small(400, 3, seed=11)
+    monkeypatch.setattr(history, "add_histories", lambda *a, **k: None)
+    without, _ = _small(400, 3, seed=11)
+    assert not without.appointments
+    assert with_hist.companies == without.companies
+    strip = [o.model_copy(update={"source_officer_id": None}) for o in with_hist.officers]
+    assert strip == without.officers

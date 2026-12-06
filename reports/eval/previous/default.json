@@ -13,12 +13,12 @@
  "threshold": 2.5,
  "overall": {
   "threshold": 2.5,
-  "flagged": 109,
+  "flagged": 108,
   "true_positives": 98,
   "rings": 120,
-  "precision": 0.8990825688073395,
+  "precision": 0.9074074074074074,
   "recall": 0.8166666666666667,
-  "f1": 0.8558951965065502,
+  "f1": 0.8596491228070176,
   "recall_by_difficulty": {
    "easy": [
     42,
@@ -37,11 +37,11 @@
    "benign_group": 6,
    "ring_fragment": 0,
    "duplicate": 0,
-   "other": 5
+   "other": 4
   },
-  "company_precision": 0.9346773389242164,
+  "company_precision": 0.9401670183269394,
   "company_recall": 0.7549063990722259,
-  "company_f1": 0.835228095955048
+  "company_f1": 0.8374128117950754
  },
  "per_seed": [
   {
@@ -174,12 +174,12 @@
   },
   {
    "threshold": 2.5,
-   "flagged": 18,
+   "flagged": 17,
    "true_positives": 15,
    "rings": 20,
-   "precision": 0.8333333333333334,
+   "precision": 0.8823529411764706,
    "recall": 0.75,
-   "f1": 0.7894736842105262,
+   "f1": 0.8108108108108107,
    "recall_by_difficulty": {
     "easy": [
      7,
@@ -198,11 +198,11 @@
     "benign_group": 2,
     "ring_fragment": 0,
     "duplicate": 0,
-    "other": 1
+    "other": 0
    },
-   "company_precision": 0.9090909090909091,
+   "company_precision": 0.9420289855072463,
    "company_recall": 0.65,
-   "company_f1": 0.7580174927113703
+   "company_f1": 0.7692307692307692
   },
   {
    "threshold": 2.5,
@@ -276,10 +276,10 @@
   },
   {
    "threshold": 2.5,
-   "precision": 0.8990825688073395,
+   "precision": 0.9074074074074074,
    "recall": 0.8166666666666667,
-   "f1": 0.8558951965065502,
-   "flagged": 109,
+   "f1": 0.8596491228070176,
+   "flagged": 108,
    "true_positives": 98,
    "rings": 120
   },
@@ -313,37 +313,37 @@
   {
    "threshold": 4.5,
    "precision": 1.0,
-   "recall": 0.6833333333333333,
-   "f1": 0.8118811881188119,
-   "flagged": 82,
-   "true_positives": 82,
+   "recall": 0.675,
+   "f1": 0.8059701492537313,
+   "flagged": 81,
+   "true_positives": 81,
    "rings": 120
   },
   {
    "threshold": 5.0,
    "precision": 1.0,
-   "recall": 0.6666666666666666,
-   "f1": 0.8,
-   "flagged": 80,
-   "true_positives": 80,
+   "recall": 0.6333333333333333,
+   "f1": 0.7755102040816326,
+   "flagged": 76,
+   "true_positives": 76,
    "rings": 120
   },
   {
    "threshold": 5.5,
    "precision": 1.0,
-   "recall": 0.575,
-   "f1": 0.7301587301587301,
-   "flagged": 69,
-   "true_positives": 69,
+   "recall": 0.5083333333333333,
+   "f1": 0.6740331491712707,
+   "flagged": 61,
+   "true_positives": 61,
    "rings": 120
   },
   {
    "threshold": 6.0,
    "precision": 1.0,
-   "recall": 0.425,
-   "f1": 0.5964912280701754,
-   "flagged": 51,
-   "true_positives": 51,
+   "recall": 0.4083333333333333,
+   "f1": 0.5798816568047338,
+   "flagged": 49,
+   "true_positives": 49,
    "rings": 120
   },
   {
@@ -358,10 +358,10 @@
   {
    "threshold": 7.0,
    "precision": 1.0,
-   "recall": 0.24166666666666667,
-   "f1": 0.38926174496644295,
-   "flagged": 29,
-   "true_positives": 29,
+   "recall": 0.23333333333333334,
+   "f1": 0.37837837837837834,
+   "flagged": 28,
+   "true_positives": 28,
    "rings": 120
   }
  ],
@@ -377,14 +377,14 @@
  "examples": [
   {
    "kind": "easy",
-   "score": 7.8,
-   "size": 8,
+   "score": 7.514,
+   "size": 10,
    "names": [
-    "TRAFALGAR VENTURES LTD",
-    "PYRAMID VENTURES LTD",
-    "VERSAILLES VENTURES LIMITED",
-    "MONTMARTRE VENTURES LTD",
-    "ACROPOLIS VENTURES LIMITED"
+    "DAME HOLDINGS LTD",
+    "GIZA HOLDINGS LIMITED",
+    "SAGRADA HOLDINGS LIMITED",
+    "EVEREST HOLDINGS LTD",
+    "PARTHENON HOLDINGS LTD"
    ],
    "evidence": [
     {
@@ -393,25 +393,8 @@
      "weight": 2.0,
      "contribution": 2.0,
      "messages": [
-      "Corporate owner BLUE KEY HOLDINGS LTD, registered in Seychelles, no. IBJ5UV8 is PSC of 8 of 8 companies"
-     ]
-    },
-    {
-     "signal": "name_theme",
-     "score": 1.0,
-     "weight": 1.5,
-     "contribution": 1.5,
-     "messages": [
-      "8 of 8 names follow the template \"<X> VENTURES\"; pool base rate 0.90%, lift 111x"
-     ]
-    },
-    {
-     "signal": "birth_pattern",
-     "score": 1.0,
-     "weight": 1.5,
-     "contribution": 1.5,
-     "messages": [
-      "8 of 8 different people were born in 1991-06"
+      "OKONKWO, Thomas Carl, born 1986-08 is director of 10 of 10 companies",
+      "Corporate owner ACORN TRADING LIMITED, registered in England and Wales, no. 13839137 is PSC of 10 of 10 companies"
      ]
     },
     {
@@ -420,7 +403,25 @@
      "weight": 1.5,
      "contribution": 1.5,
      "messages": [
-      "8 of 8 companies share registered office 133 Albert Road, B19 1HH"
+      "10 of 10 companies share registered office Suite 4, Beech Court Queens Street, OX6 9BR"
+     ]
+    },
+    {
+     "signal": "birth_pattern",
+     "score": 0.909,
+     "weight": 1.5,
+     "contribution": 1.364,
+     "messages": [
+      "10 of 11 people born in consecutive months, 1988-02 to 1988-11"
+     ]
+    },
+    {
+     "signal": "name_theme",
+     "score": 0.9,
+     "weight": 1.5,
+     "contribution": 1.35,
+     "messages": [
+      "9 of 10 names use landmarks words (ACROPOLIS, ALHAMBRA, BUCKINGHAM, DAME, EIFFEL, EVEREST); pool base rate 1.0%, lift 87x"
      ]
     },
     {
@@ -429,7 +430,7 @@
      "weight": 1.0,
      "contribution": 1.0,
      "messages": [
-      "8 of 8 companies incorporated on 2026-11-18 (that day holds 4.7% of the pool)"
+      "10 of 10 companies incorporated on 2026-11-18 (that day holds 4.7% of the pool)"
      ]
     },
     {
@@ -438,7 +439,7 @@
      "weight": 0.3,
      "contribution": 0.3,
      "messages": [
-      "8 of 8 companies have the identical generic SIC code 96090 (pool share 6.0%)"
+      "10 of 10 companies have the identical generic SIC code 74909 (pool share 4.3%)"
      ]
     }
    ]
@@ -1023,17 +1024,6 @@
   },
   {
    "seed": 905,
-   "kind": "other",
-   "size": 5,
-   "score": 2.857,
-   "signals": {
-    "shared_officers": 1.98,
-    "name_theme": 0.771,
-    "sic_homogeneity": 0.106
-   }
-  },
-  {
-   "seed": 905,
    "kind": "benign_group",
    "size": 4,
    "score": 2.55,
@@ -1075,12 +1065,12 @@
  "ablation": {
   "incorporation_burst": {
    "threshold": 2.5,
-   "flagged": 98,
+   "flagged": 97,
    "true_positives": 96,
    "rings": 120,
-   "precision": 0.9795918367346939,
+   "precision": 0.9896907216494846,
    "recall": 0.8,
-   "f1": 0.8807339449541285,
+   "f1": 0.8847926267281107,
    "recall_by_difficulty": {
     "easy": [
      42,
@@ -1099,27 +1089,27 @@
     "benign_group": 0,
     "ring_fragment": 0,
     "duplicate": 0,
-    "other": 2
+    "other": 1
    },
-   "company_precision": 0.9782159807180232,
+   "company_precision": 0.984388820224196,
    "company_recall": 0.7461789526311867,
-   "company_f1": 0.846585850866039
+   "company_f1": 0.8488892840582467
   },
   "shared_officers": {
    "threshold": 2.5,
-   "flagged": 88,
-   "true_positives": 87,
+   "flagged": 87,
+   "true_positives": 86,
    "rings": 120,
-   "precision": 0.9886363636363636,
-   "recall": 0.725,
-   "f1": 0.8365384615384616,
+   "precision": 0.9885057471264368,
+   "recall": 0.7166666666666667,
+   "f1": 0.8309178743961353,
    "recall_by_difficulty": {
     "easy": [
      42,
      42
     ],
     "medium": [
-     41,
+     40,
      42
     ],
     "hard": [
@@ -1133,9 +1123,9 @@
     "duplicate": 0,
     "other": 1
    },
-   "company_precision": 0.9885147688831419,
-   "company_recall": 0.6927239386577483,
-   "company_f1": 0.8145991893366269
+   "company_precision": 0.987389289955939,
+   "company_recall": 0.6888836928820186,
+   "company_f1": 0.8115580067697779
   },
   "name_theme": {
    "threshold": 2.5,
@@ -1171,12 +1161,12 @@
   },
   "birth_pattern": {
    "threshold": 2.5,
-   "flagged": 102,
+   "flagged": 101,
    "true_positives": 92,
    "rings": 120,
-   "precision": 0.9019607843137255,
+   "precision": 0.9108910891089109,
    "recall": 0.7666666666666667,
-   "f1": 0.8288288288288289,
+   "f1": 0.832579185520362,
    "recall_by_difficulty": {
     "easy": [
      42,
@@ -1195,23 +1185,23 @@
     "benign_group": 6,
     "ring_fragment": 0,
     "duplicate": 0,
-    "other": 4
+    "other": 3
    },
-   "company_precision": 0.9366537111064847,
-   "company_recall": 0.6983005857848061,
-   "company_f1": 0.8001028975388664
+   "company_precision": 0.9388004121386776,
+   "company_recall": 0.6944709094928628,
+   "company_f1": 0.7983604039516756
   },
   "shared_address": {
    "threshold": 2.5,
-   "flagged": 98,
-   "true_positives": 93,
+   "flagged": 96,
+   "true_positives": 92,
    "rings": 120,
-   "precision": 0.9489795918367347,
-   "recall": 0.775,
-   "f1": 0.8532110091743119,
+   "precision": 0.9583333333333334,
+   "recall": 0.7666666666666667,
+   "f1": 0.8518518518518519,
    "recall_by_difficulty": {
     "easy": [
-     42,
+     41,
      42
     ],
     "medium": [
@@ -1227,20 +1217,20 @@
     "benign_group": 0,
     "ring_fragment": 0,
     "duplicate": 0,
-    "other": 5
+    "other": 4
    },
-   "company_precision": 0.9615348725603505,
-   "company_recall": 0.7097893344203242,
-   "company_f1": 0.8167023422098189
+   "company_precision": 0.9661929613070295,
+   "company_recall": 0.7029570541381807,
+   "company_f1": 0.8138179930199679
   },
   "sic_homogeneity": {
    "threshold": 2.5,
-   "flagged": 102,
+   "flagged": 101,
    "true_positives": 98,
    "rings": 120,
-   "precision": 0.9607843137254902,
+   "precision": 0.9702970297029703,
    "recall": 0.8166666666666667,
-   "f1": 0.882882882882883,
+   "f1": 0.8868778280542986,
    "recall_by_difficulty": {
     "easy": [
      42,
@@ -1259,20 +1249,20 @@
     "benign_group": 0,
     "ring_fragment": 0,
     "duplicate": 0,
-    "other": 4
+    "other": 3
    },
-   "company_precision": 0.9661369632840717,
+   "company_precision": 0.9723098027902445,
    "company_recall": 0.7549063990722259,
-   "company_f1": 0.8475590934150586
+   "company_f1": 0.8499258995087339
   },
   "legitimate_group": {
    "threshold": 2.5,
-   "flagged": 162,
+   "flagged": 161,
    "true_positives": 98,
    "rings": 120,
-   "precision": 0.6049382716049383,
+   "precision": 0.6086956521739131,
    "recall": 0.8166666666666667,
-   "f1": 0.6950354609929078,
+   "f1": 0.697508896797153,
    "recall_by_difficulty": {
     "easy": [
      42,
@@ -1291,20 +1281,20 @@
     "benign_group": 59,
     "ring_fragment": 0,
     "duplicate": 0,
-    "other": 5
+    "other": 4
    },
-   "company_precision": 0.7474496399875178,
+   "company_precision": 0.7509278822444153,
    "company_recall": 0.7549063990722259,
-   "company_f1": 0.7511595141774116
+   "company_f1": 0.7529118849019782
   },
   "theme_blocks (candidates)": {
    "threshold": 2.5,
-   "flagged": 109,
+   "flagged": 108,
    "true_positives": 98,
    "rings": 120,
-   "precision": 0.8990825688073395,
+   "precision": 0.9074074074074074,
    "recall": 0.8166666666666667,
-   "f1": 0.8558951965065502,
+   "f1": 0.8596491228070176,
    "recall_by_difficulty": {
     "easy": [
      42,
@@ -1323,12 +1313,12 @@
     "benign_group": 6,
     "ring_fragment": 0,
     "duplicate": 0,
-    "other": 5
+    "other": 4
    },
-   "company_precision": 0.9346773389242164,
+   "company_precision": 0.9401670183269394,
    "company_recall": 0.7549063990722259,
-   "company_f1": 0.835228095955048
+   "company_f1": 0.8374128117950754
   }
  },
- "label": "milestone 6 detector before the real-data fixes (commit 7b5b143)"
+ "label": "milestone 6 detector with the real-data fixes of 1 December (commit 49ea650)"
 }

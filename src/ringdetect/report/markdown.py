@@ -369,6 +369,14 @@ def write_synthetic_eval(results: dict[str, dict], cfg: Config, path: Path,
         "normalised, and generic name templates count a quarter of a semantic theme. "
         "Seeds 701 to 706 were retired; the before and after table above scores fresh "
         "seeds with the detector before and after those changes.",
+        "- Milestone 7 changed the detector again, designed on real Companies House data "
+        "(1 to 4 December 2026), not on these seeds: shared officers and shared address "
+        "together count at most 1.8, the burst is counted from each linking officer's full "
+        "appointment history, and an older brand company with filed accounts counts "
+        "towards a legitimate group. The synthetic generator gained appointment histories "
+        "for the same reason (its pools are otherwise unchanged). The before and after "
+        "table above scores seeds 901 to 906 again, so these seeds have now been seen "
+        "twice; no setting was chosen on them.",
         "- Fixes made on dev seeds before the held-out run, each general rather than "
         "seed-specific: one shared individual with no other strong signal counts at half "
         "weight (serial directors); flagged pieces of one network are merged when they "

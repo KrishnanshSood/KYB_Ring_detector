@@ -145,8 +145,28 @@ def write_sample(ds: Dataset, min_confidence: float, out_dir: Path, n: int = 100
     return meta
 
 
-def score_labels(out_dir: Path) -> dict:
-    """Precision and recall from the labelled file, weighted by stratum size."""
+DRAWS = 20000
+
+
+def _interval(values: list[float]) -> tuple[float, float]:
+    v = sorted(values)
+    return v[int(0.025 * (len(v) - 1))], v[int(0.975 * (len(v) - 1))]
+
+
+def score_labels(out_dir: Path, draws: int = DRAWS, seed: int = 0) -> dict:
+    """Precision and recall from the labelled file, weighted by stratum size.
+
+    Per stratum, the share of pairs that are the same person, with a 95% interval
+    from its Jeffreys posterior, Beta(y + 0.5, n + 0.5). For merged strata that
+    share is the precision of the merges; for near misses it is the share of real
+    matches the resolver missed.
+
+    Weighted over strata (N = pool size of each stratum):
+      precision = (N_conf p_conf + N_border p_border) / (N_conf + N_border)
+      recall    = TP / (TP + N_near p_near), TP = the numerator above
+    with 95% intervals from `draws` joint posterior draws (fixed seed). Recall only
+    covers pairs inside the sampled strata.
+    """
     meta = json.loads((out_dir / "sample_meta.json").read_text(encoding="utf-8"))
     with open(out_dir / "pairs_key.csv", encoding="utf-8") as fh:
         key = {r["pair_id"]: r for r in csv.DictReader(fh)}
@@ -162,16 +182,36 @@ def score_labels(out_dir: Path) -> dict:
         return per[k]["y"] / done if done else None
 
     sizes = meta["stratum_sizes"]
-    tp = sum(sizes[k] * (rate(k) or 0) for k in ("confident_merge", "borderline_merge"))
-    merged = sum(sizes[k] for k in ("confident_merge", "borderline_merge")
-                 if rate(k) is not None)
-    fn = sizes["near_miss"] * (rate("near_miss") or 0)
+    merged_strata = [k for k in ("confident_merge", "borderline_merge") if rate(k) is not None]
+
+    def estimate(p: dict[str, float]) -> tuple[float | None, float | None]:
+        tp = sum(sizes[k] * p[k] for k in merged_strata)
+        n_merged = sum(sizes[k] for k in merged_strata)
+        fn = sizes["near_miss"] * p.get("near_miss", 0.0)
+        return (tp / n_merged if n_merged else None,
+                tp / (tp + fn) if tp + fn else None)
+
+    point = {k: rate(k) for k in STRATA if rate(k) is not None}
+    precision, recall = estimate(point)
+
+    rng = random.Random(seed)
+    draws_p: dict[str, list[float]] = {}
+    for k in point:
+        y, n = per[k]["y"], per[k]["y"] + per[k]["n"]
+        draws_p[k] = [rng.betavariate(y + 0.5, n - y + 0.5) for _ in range(draws)]
+    sims = [estimate({k: draws_p[k][i] for k in draws_p}) for i in range(draws)] if point else []
+    prec_ci = _interval([s[0] for s in sims if s[0] is not None]) if precision is not None else None
+    rec_ci = _interval([s[1] for s in sims if s[1] is not None]) if recall is not None else None
+
     labelled = sum(per[k]["y"] + per[k]["n"] for k in STRATA)
     return {
         "labelled": labelled,
         "unsure_or_blank": sum(per[k]["unsure"] for k in STRATA),
-        "per_stratum": {k: {**per[k], "pool_size": sizes[k], "same_person_rate": rate(k)}
+        "per_stratum": {k: {**per[k], "pool_size": sizes[k], "same_person_rate": rate(k),
+                            "interval_95": _interval(draws_p[k]) if k in draws_p else None}
                         for k in STRATA},
-        "precision": tp / merged if merged else None,
-        "recall_within_strata": tp / (tp + fn) if tp + fn else None,
+        "precision": precision,
+        "precision_interval_95": prec_ci,
+        "recall_within_strata": recall,
+        "recall_interval_95": rec_ci,
     }

@@ -90,52 +90,56 @@ def _excess(observed: float, expected: float) -> float:
 
 
 def incorporation_burst(members: list[str], ctx: PoolContext) -> Evidence:
-    """Members incorporated on one day or within a short window, beyond what the
-    pool's own daily volume would give by chance. On its own this is weak (thousands
-    of companies register every day); scoring only counts it fully when another
-    link fires."""
-    dates = sorted(ctx.companies[c].incorporation_date for c in members)
-    n = len(dates)
-    day_counts = Counter(dates)
-    best_day, on_day = max(day_counts.items(), key=lambda kv: (kv[1], -kv[0].toordinal()))
-    day_share = on_day / n
-    day_expected = ctx.day_count[best_day] / ctx.n
+    """A person (or corporate officer) linking the group was appointed to an unusual
+    number of companies within a few days, counted from their FULL appointment
+    history at Companies House, not from the fetched pool. The baseline is therefore
+    the same whether the pool covers one day or thirty.
 
-    w = ctx.th.burst_window_days
-    best_start, in_window = dates[0], 0
-    for start in sorted(day_counts):
-        k = sum(v for d, v in day_counts.items() if 0 <= (d - start).days < w)
-        if k > in_window:
-            best_start, in_window = start, k
-    window_share = in_window / n
-    window_expected = ctx.window_share(best_start, w)
+    k = the officer's appointments, in any company, in the busiest
+    burst_window_days window that contains a member of the group. The score rises
+    from 0 at burst_min_appointments to 1 at burst_full_appointments (chosen on the
+    1 to 4 December 2026 design pools, where 3 in 4 linking officers had at most 5
+    appointments in such a window and 9 in 10 at most 9), times the share of the
+    group inside that window. Founding a holding and two trading companies on one
+    day is common and scores 0.
 
-    # share beyond chance, times how surprising the count is for a cluster this size
-    day_score = (_excess(day_share, day_expected)
-                 * _significance(on_day, n, day_expected, ctx.pool_days))
-    window_score = 0.8 * (_excess(window_share, window_expected)
-                          * _significance(in_window, n, window_expected, ctx.pool_days))
-    score = max(day_score, window_score)
-    if on_day < 3 and in_window < 3:
-        score = 0.0
-    msgs = []
-    if score > 0:
-        if on_day >= 3:
-            msgs.append(f"{on_day} of {n} companies incorporated on {best_day} "
-                        f"(that day holds {_pct(day_expected)} of the pool)")
-        if in_window > on_day:
-            end = best_start + timedelta(days=w - 1)
-            msgs.append(f"{in_window} of {n} incorporated between {best_start} and {end} "
-                        f"({w}-day window holds {_pct(window_expected)} of the pool)")
-    if window_score > day_score:
-        support = [c for c in members
-                   if 0 <= (ctx.companies[c].incorporation_date - best_start).days < w]
-    else:
-        support = [c for c in members if ctx.companies[c].incorporation_date == best_day]
-    return Evidence(signal="incorporation_burst", score=round(score, 3), messages=msgs,
-                    details={"members": sorted(support) if score > 0 else [],
-                             "best_day": str(best_day), "on_day": on_day,
-                             "in_window": in_window, "pool_days": ctx.pool_days})
+    Officers without an appointments link (corporate PSCs) fall back to their
+    appointments in the pool, and the evidence says so.
+    """
+    th = ctx.th
+    w, lo, hi = th.burst_window_days, th.burst_min_appointments, th.burst_full_appointments
+    n = len(members)
+    ms = set(members)
+    best: tuple | None = None
+    for eid in ctx.linking_entities(members):
+        hist, fetched = ctx.appointment_history(eid)
+        dates = sorted(a.appointed_on for a in hist.values())
+        on = sorted(ctx.entities[eid].link_companies() & ms)
+        for start in sorted({hist[c].appointed_on for c in on}):
+            k = sum(1 for d in dates if 0 <= (d - start).days < w)
+            group = [c for c in on if 0 <= (hist[c].appointed_on - start).days < w]
+            s = min(1.0, max(0.0, (k - lo) / (hi - lo))) * len(group) / n
+            key = (s, k, len(group))
+            if best is None or key > best[0]:
+                prior = sum(1 for d in dates if (start - d).days > 365)
+                best = (key, eid, k, group, start, prior, len(dates), fetched)
+    if best is None:
+        return Evidence(signal="incorporation_burst", score=0.0)
+    (score, _, _), eid, k, group, start, prior, total, fetched = best
+    details = {"members": sorted(group) if score > 0 else [], "entity": eid,
+               "appointments_in_window": k, "window_start": str(start),
+               "earlier_appointments": prior, "history_fetched": fetched}
+    if score <= 0:
+        return Evidence(signal="incorporation_burst", score=0.0, details=details)
+    end = start + timedelta(days=w - 1)
+    source = (f"full appointment history: {total} appointments, {prior} of them more than "
+              f"a year earlier" if fetched else
+              "appointment history not available, counted from the pool only")
+    msg = (f"{ctx.entities[eid].display_name} was appointed to {k} companies between {start} "
+           f"and {end}, {len(group)} of them in this group of {n} ({source}); "
+           f"counting starts above {lo:g} in {w} days")
+    return Evidence(signal="incorporation_burst", score=round(score, 3), messages=[msg],
+                    details=details)
 
 
 # --------------------------------------------------------------------------- 2 officers
@@ -496,6 +500,15 @@ def _stem_key(token: str) -> str:
     return t
 
 
+def brand_stem(name: str) -> str:
+    """The first word of a company name as a brand stem, or "" when it is a generic
+    business word (HOLDINGS, UK, GLOBAL) that cannot identify a brand."""
+    stem = _stem_key((name_tokens(name) or [""])[0])
+    if not stem or stem in GENERIC_TOKENS or f"{stem}s" in GENERIC_TOKENS:
+        return ""
+    return stem
+
+
 def _uk_registered(place: str | None, reg: str | None) -> bool:
     """Real filings spell the UK registry many ways ("Uk Register Of Companies",
     "Companies House", "England & Wales"). A bare "Register of Companies" is
@@ -507,12 +520,42 @@ def _uk_registered(place: str | None, reg: str | None) -> bool:
     return bool(reg) and (reg.isdigit() and len(reg) == 8 or reg[:2] in {"SC", "NI", "OC"})
 
 
+def _older_brand_company(members: list[str], stem: str, ctx: PoolContext) -> list[str]:
+    """Older companies in a linking officer's appointment history that carry the
+    brand word, were incorporated more than legit_older_company_days before the
+    newest member, and have filed accounts that are not dormant."""
+    newest = max(ctx.companies[c].incorporation_date for c in members)
+    found: list[str] = []
+    for eid in ctx.linking_entities(members):
+        hist, fetched = ctx.appointment_history(eid)
+        if not fetched:
+            continue
+        for cn in sorted(hist):
+            prof = ctx.profiles.get(cn)
+            if (cn in ctx.companies or prof is None or prof.incorporation_date is None
+                    or brand_stem(prof.name or hist[cn].company_name) != stem):
+                continue
+            if ((newest - prof.incorporation_date).days > ctx.th.legit_older_company_days
+                    and prof.has_filed_accounts):
+                who = ("person" if ctx.entities[eid].kind == OfficerKind.INDIVIDUAL
+                       else "owner")
+                text = (f"older company {prof.name} (incorporated in "
+                        f"{prof.incorporation_date.year}, {prof.last_accounts_type} accounts "
+                        f"filed) under the same {who}")
+                if text not in found:
+                    found.append(text)
+    return found
+
+
 def legitimate_group(members: list[str], ctx: PoolContext) -> Evidence:
     """Signs of an ordinary family or corporate group. Carries a NEGATIVE weight: it
     lowers the score and never clears a cluster, because a ring can mimic a group.
 
-    Fires when most names share a brand stem that matches a director's surname or a
-    UK-registered corporate parent that is PSC of the members; it is stronger when
+    Fires when most names share a brand stem that matches a director's surname, a
+    UK-registered corporate parent that is PSC of the members, or an older company
+    with filed accounts in a linking officer's appointment history (more than a
+    year older than the newest member). A shared brand word on its own never
+    counts: a ring can name its companies alike. It is stronger when
     the same few real people direct the members (rather than one fresh nominee per
     company) and when SIC codes are specific rather than generic.
     """
@@ -542,7 +585,8 @@ def legitimate_group(members: list[str], ctx: PoolContext) -> Evidence:
                   and len(e.link_companies() & member_set) >= 2
                   and e.display_name not in parent_match):
                 parent_match.append(e.display_name)
-    if not surname_match and not parent_match:
+    older_match = _older_brand_company(members, stem, ctx)
+    if not surname_match and not parent_match and not older_match:
         return Evidence(signal="legitimate_group", score=0.0)
 
     matched = []
@@ -550,6 +594,8 @@ def legitimate_group(members: list[str], ctx: PoolContext) -> Evidence:
         matched.append(f"director {surname_match[0]}")
     if parent_match:
         matched.append(f"UK-registered parent {parent_match[0]}")
+    if older_match:
+        matched.append(older_match[0])
     msgs = [f"{k} of {n} names share the stem {stem.upper()}, which matches "
             + " and ".join(matched)]
     score = 0.4
