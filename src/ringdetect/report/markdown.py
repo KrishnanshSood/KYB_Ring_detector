@@ -50,7 +50,8 @@ def _comparison(results: dict[str, dict], previous: dict[str, dict]) -> list[str
         rows.append([preset, "flagged in the clean pool",
                      str(old["benign_only"]["flagged_clusters"]),
                      str(r["benign_only"]["flagged_clusters"])])
-    trims = "; ".join(f"{p}: {r['trimmed']['clusters']} flagged clusters trimmed "
+    trims = "; ".join(f"{p}: {r['trimmed']['clusters']} flagged "
+                      f"cluster{'s' if r['trimmed']['clusters'] != 1 else ''} trimmed "
                       f"({r['trimmed']['companies']} companies removed)"
                       for p, r in results.items() if "trimmed" in r)
     return ["## Before and after the last detector change", "",
@@ -361,7 +362,13 @@ def write_synthetic_eval(results: dict[str, dict], cfg: Config, path: Path,
         "member must take part in a shared officer, shared address, birth pattern or name "
         "theme) and a stricter rule for joining flagged pieces (the shared person or "
         "address must be on half of each). Those seeds were retired as well; the before "
-        "and after table above scores fresh seeds with both detectors.",
+        "and after table of the milestone 5 review scored fresh seeds 701 to 706 with "
+        "both detectors; trimming did not fire on any of them.",
+        "- Milestone 6 changed the detector after looking at real Companies House data "
+        "(1 December 2026): brand stems fold plurals, UK registry spellings are "
+        "normalised, and generic name templates count a quarter of a semantic theme. "
+        "Seeds 701 to 706 were retired; the before and after table above scores fresh "
+        "seeds with the detector before and after those changes.",
         "- Fixes made on dev seeds before the held-out run, each general rather than "
         "seed-specific: one shared individual with no other strong signal counts at half "
         "weight (serial directors); flagged pieces of one network are merged when they "

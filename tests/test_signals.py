@@ -492,3 +492,53 @@ def test_incidental_shared_company_does_not_merge_two_networks():
     pieces = [score_cluster(cid, m, ["graph"], ctx, CFG) for cid, m in (("a", a), ("b", b))]
     assert all(c.flagged for c in pieces)
     assert len(merge_linked(pieces, ctx, CFG, frozenset())) == 2
+
+
+# --------------------------------------------------------------------------- real-data fixes
+
+
+@pytest.mark.parametrize("token, key", [("QUENBERRYS", "quenberry"), ("QUENBERRY'S", "quenberry"),
+                                        ("QUENBERRY", "quenberry"), ("ROSS", "ross"),
+                                        ("ARKS", "arks")])
+def test_stem_key_folds_plurals_and_possessives(token, key):
+    from ringdetect.features.signals import _stem_key
+
+    assert _stem_key(token) == key        # "ss" endings and short words are left alone
+
+
+@pytest.mark.parametrize("place, reg, uk", [
+    ("Uk Register Of Companies", None, True), ("Companies House", None, True),
+    ("England & Wales", None, True), ("Registrar Of Companies For England And Wales", None, True),
+    ("United Kingdom", None, True), ("New South Wales", None, False),
+    ("Register Of Companies", None, False), ("Register Of Companies", "16999002", True),
+    ("HONG KONG", "1234567", False), (None, "SC123456", True),
+])
+def test_uk_registry_spellings(place, reg, uk):
+    from ringdetect.features.signals import _uk_registered
+
+    assert _uk_registered(place, reg) is uk
+
+
+def test_plural_brand_matches_a_uk_parent():
+    from ringdetect.features.signals import legitimate_group
+
+    p = Pool()
+    parent = ("QUENBERRY FIELDS PROPERTY GROUP LIMITED", "16999002")
+    owners = [("Ashgrove", ["Adam"], 2, 1981), ("Pellow", ["David"], 8, 1966)]
+    members = [p.add(n, day=4, address=p.addr(6, "Fictional Square", "ZZ1 1ZZ"),
+                     people=owners, corporate=parent, sic=["68100"])
+               for n in ("QUENBERRY FIELDS LTD", "QUENBERRYS (NORTH) LIMITED",
+                         "QUENBERRYS (SOUTH) LIMITED")]
+    ev = legitimate_group(members, p.context())
+    assert ev.score > 0 and "QUENBERRY" in ev.messages[0]
+
+
+def test_generic_template_counts_far_below_a_theme():
+    p = Pool()
+    tpl = [p.add(f"{w} MANAGEMENT COMPANY LIMITED", day=4, address=p.addr(20000 + i))
+           for i, w in enumerate(["EUROPA HOUSE", "EGGLESTON COURT", "WATERSIDE COURT",
+                                  "LONDON HOUSE", "VICTORIA HOUSE"])]
+    ctx = p.context()
+    ev = name_theme(tpl, ctx)
+    assert "generic business word" in ev.messages[0]
+    assert ev.score <= CFG.thresholds.name_template_factor

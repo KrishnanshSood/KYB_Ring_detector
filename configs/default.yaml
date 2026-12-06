@@ -42,6 +42,7 @@ thresholds:
   # Calibrate on real Companies House data in milestone 6.
   name_min_lift: 5.0           # below this lift a theme or template scores 0
   name_full_lift: 50.0         # at or above this lift it scores fully
+  name_template_factor: 0.25   # generic templates (<X> HOLDINGS) count a quarter of a theme
   # Theme blocks: companies whose names hit one theme within burst_window_days, as
   # extra candidates for rings that share no person or address. Their name evidence is
   # judged on concentration in time (themed names in the window vs the base rate).
@@ -70,9 +71,10 @@ evaluation:
   # Held-out seeds, never looked at while the detector was developed (dev seeds: 11-13
   # and 42). Retired after being looked at: 101-103 and 201 (development), 301-303
   # and 401 (selection bug found in the misses), 501-503 and 601 (milestone 5 report,
-  # whose misses motivated boundary trimming).
-  seeds: [701, 702, 703, 704, 705, 706]
-  benign_only_seed: 801        # a pool with no rings, to measure the false-positive rate
+  # whose misses motivated boundary trimming), 701-706 and 801 (milestone 5 review;
+  # retired before the real-data fixes of milestone 6).
+  seeds: [901, 902, 903, 904, 905, 906]
+  benign_only_seed: 1001        # a pool with no rings, to measure the false-positive rate
   curve_thresholds: [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.5, 7.0]
 
 companies_house:

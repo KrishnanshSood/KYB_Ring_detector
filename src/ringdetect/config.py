@@ -44,6 +44,7 @@ class Thresholds(BaseModel):
     shared_address_max_people: int = 10
     name_min_lift: float = 5.0
     name_full_lift: float = 50.0
+    name_template_factor: float = 0.25  # generic templates count this much of a theme
     theme_blocks: bool = True          # theme-in-a-date-window candidate blocks
     theme_block_min_lift: float = 1.5  # concentration lift where theme-block evidence starts
     theme_block_full_lift: float = 6.0
@@ -82,8 +83,8 @@ class SynthConfig(BaseModel):
 
 class EvaluationConfig(BaseModel):
     # Held-out seeds: never used while developing the detector (see configs/default.yaml).
-    seeds: list[int] = [701, 702, 703, 704, 705, 706]
-    benign_only_seed: int = 801
+    seeds: list[int] = [901, 902, 903, 904, 905, 906]
+    benign_only_seed: int = 1001
     curve_thresholds: list[float] = [round(0.5 * i, 1) for i in range(1, 15)]
 
 

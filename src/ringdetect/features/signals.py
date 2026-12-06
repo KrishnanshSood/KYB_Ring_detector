@@ -22,6 +22,7 @@ the synthetic pool's theme base rate is a configured guess (synth.benign_theme_r
 from __future__ import annotations
 
 import math
+import re
 from collections import Counter, defaultdict
 from datetime import timedelta
 
@@ -227,10 +228,14 @@ def name_theme(members: list[str], ctx: PoolContext) -> Evidence:
             break
         share, base = k / n, ctx.template_base.get(tpl, 0)
         lift = share / base if base else float("inf")
-        s = share * _lift_score(lift, lo, hi)
+        # A template is a generic business word (HOLDINGS, MANAGEMENT, SERVICES): on
+        # real data it is ordinary group naming, so it counts far below a theme.
+        s = share * _lift_score(lift, lo, hi) * ctx.th.name_template_factor
         if s > best[0]:
             best = (s, [f'{k} of {n} names follow the template "{tpl.upper()}"; '
-                        f"pool base rate {_pct(base)}, lift {lift:.0f}x"],
+                        f"pool base rate {_pct(base)}, lift {lift:.0f}x; a generic "
+                        f"business word, so counted at {ctx.th.name_template_factor:.0%} of "
+                        f"a theme"],
                     {"template": tpl, "share": share, "base": base, "lift": lift,
                      "members": sorted(c for c in members if ctx.template_of[c] == tpl)})
     return Evidence(signal="name_theme", score=round(best[0], 3), messages=best[1],
@@ -467,12 +472,38 @@ def sic_homogeneity(members: list[str], ctx: PoolContext) -> Evidence:
 # --------------------------------------------------------------------------- 7 legit group
 
 UK_REGISTRIES = frozenset({"england and wales", "england", "wales", "scotland",
-                           "northern ireland", "united kingdom", "uk"})
+                           "northern ireland", "united kingdom", "uk", "great britain", "gb",
+                           "companies house", "uk register of companies",
+                           "uk companies house", "registrar of companies for england and wales",
+                           "registrar of companies for scotland",
+                           "registrar of companies for northern ireland"})
+_UK_WORDS = re.compile(r"(england|wales|scotland|northern ireland|united kingdom|"
+                       r"companies house)")
+
+
+def _norm_place(place: str) -> str:
+    p = place.lower().replace("&", " and ")
+    return " ".join(re.sub(r"[^a-z0-9 ]", " ", p).split())
+
+
+def _stem_key(token: str) -> str:
+    """Brand stem for matching: QUENBERRYS, QUENBERRY'S and QUENBERRY agree."""
+    t = token.lower().replace("’", "'")
+    if t.endswith("'s"):
+        t = t[:-2]
+    elif t.endswith("s") and not t.endswith("ss") and len(t) > 4:
+        t = t[:-1]
+    return t
 
 
 def _uk_registered(place: str | None, reg: str | None) -> bool:
-    if place and place.strip().lower() in UK_REGISTRIES:
-        return True
+    """Real filings spell the UK registry many ways ("Uk Register Of Companies",
+    "Companies House", "England & Wales"). A bare "Register of Companies" is
+    ambiguous (other countries use it), so there the registration number decides."""
+    if place:
+        p = _norm_place(place)
+        if p in UK_REGISTRIES or (_UK_WORDS.search(p) and "new south wales" not in p):
+            return True
     return bool(reg) and (reg.isdigit() and len(reg) == 8 or reg[:2] in {"SC", "NI", "OC"})
 
 
@@ -486,9 +517,10 @@ def legitimate_group(members: list[str], ctx: PoolContext) -> Evidence:
     company) and when SIC codes are specific rather than generic.
     """
     n = len(members)
-    stems = Counter((name_tokens(ctx.companies[c].name) or [""])[0] for c in members)
+    stems = Counter(_stem_key((name_tokens(ctx.companies[c].name) or [""])[0])
+                    for c in members)
     stem, k = stems.most_common(1)[0]
-    if not stem or k / n < 0.6 or stem in GENERIC_TOKENS:
+    if not stem or k / n < 0.6 or stem in GENERIC_TOKENS or f"{stem}s" in GENERIC_TOKENS:
         return Evidence(signal="legitimate_group", score=0.0)
 
     member_set = set(members)
@@ -501,11 +533,11 @@ def legitimate_group(members: list[str], ctx: PoolContext) -> Evidence:
             if e.kind == OfficerKind.INDIVIDUAL:
                 if "director" in e.companies.get(c, set()):
                     directors[eid].add(c)
-                surname = _surname(e.display_name).split()[0]
+                surname = _stem_key(_surname(e.display_name).split()[0])
                 if surname == stem and e.display_name not in surname_match:
                     surname_match.append(e.display_name)
             elif ("psc" in e.companies.get(c, set())
-                  and (name_tokens(e.display_name) or [""])[0] == stem
+                  and _stem_key((name_tokens(e.display_name) or [""])[0]) == stem
                   and _uk_registered(e.place_registered, e.registration_number)
                   and len(e.link_companies() & member_set) >= 2
                   and e.display_name not in parent_match):
