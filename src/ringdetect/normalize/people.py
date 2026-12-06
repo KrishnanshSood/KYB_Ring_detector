@@ -434,10 +434,7 @@ def _co_owners(officers: list[Officer]) -> dict[str, frozenset[str]]:
             for c, keys in by_company.items()}
 
 
-def _resolve_individuals(officers: list[Officer], min_conf: float,
-                         stats: NameStats | None = None,
-                         co_owners: dict[str, frozenset[str]] | None = None):
-    co_owners = co_owners or {}
+def _signatures(officers: list[Officer], co_owners: dict[str, frozenset[str]]) -> list[_Sig]:
     sigs: dict[tuple, _Sig] = {}
     for o in officers:
         try:
@@ -454,13 +451,32 @@ def _resolve_individuals(officers: list[Officer], min_conf: float,
                                    building=building, company=o.company_number,
                                    co_owners=co_owners.get(o.company_number, frozenset()))
         sig.officer_ids.append(o.officer_id)
+    return list(sigs.values())
 
-    sig_list = list(sigs.values())
-    stats = stats or NameStats(sig_list)
+
+def _building_people(sig_list: list[_Sig]) -> Counter:
     people_at: dict[str, set] = defaultdict(set)
     for s in sig_list:
         people_at[s.building].add((s.name.surname, s.name.first, s.dob))
-    building_people = Counter({b: len(p) for b, p in people_at.items()})
+    return Counter({b: len(p) for b, p in people_at.items()})
+
+
+def individual_pair_scorer(officers: list[Officer]):
+    """Signatures of the individual records and a scorer for any pair of them, with
+    the same context resolve_officers uses. For audits and hand-labelling samples."""
+    individuals = [o for o in officers if o.officer_kind == OfficerKind.INDIVIDUAL]
+    others = [o for o in officers if o.officer_kind != OfficerKind.INDIVIDUAL]
+    sig_list = _signatures(individuals, _co_owners(others))
+    stats, load = NameStats(sig_list), _building_people(sig_list)
+    return sig_list, lambda a, b: score_individuals(a, b, stats, load)
+
+
+def _resolve_individuals(officers: list[Officer], min_conf: float,
+                         stats: NameStats | None = None,
+                         co_owners: dict[str, frozenset[str]] | None = None):
+    sig_list = _signatures(officers, co_owners or {})
+    stats = stats or NameStats(sig_list)
+    building_people = _building_people(sig_list)
 
     blocks: dict[tuple, list[int]] = defaultdict(list)
     for i, s in enumerate(sig_list):

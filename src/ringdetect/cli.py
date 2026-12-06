@@ -9,6 +9,7 @@ import typer
 from rich.console import Console
 
 from ringdetect.config import DEFAULT_CONFIG, load_config
+from ringdetect.models import Dataset
 
 app = typer.Typer(
     add_completion=False,
@@ -350,6 +351,61 @@ def calibrate(
     (out / "calibration.json").write_text(json.dumps(r, indent=1, default=str),
                                           encoding="utf-8")
     console.print(f"Wrote {out / 'calibration.json'}")
+
+
+def _real_pools(cfg, names: str) -> tuple[list[str], Dataset]:
+    from ringdetect.io import load_dataset
+
+    root = cfg.paths.raw_dir / "companies_house"
+    available = sorted(p.name for p in root.glob("*") if (p / "dataset.json").exists())
+    chosen = [n.strip() for n in names.split(",") if n.strip()] or available
+    missing = [n for n in chosen if n not in available]
+    if not chosen or missing:
+        console.print(f"[red]Real pools not found: {missing or 'none fetched'}[/red]")
+        raise typer.Exit(code=1)
+    parts = [load_dataset(root / n) for n in chosen]
+    return chosen, Dataset(companies=[c for d in parts for c in d.companies],
+                           officers=[o for d in parts for o in d.officers],
+                           source="companies_house")
+
+
+@app.command("er-sample")
+def er_sample(
+    config: Path = ConfigOpt,
+    pools: str = typer.Option("", help="Comma-separated real pools (default: all fetched)."),
+    n: int = typer.Option(100, help="Pairs to sample."),
+    seed: int = typer.Option(0, help="Sampling seed."),
+) -> None:
+    """Write a blind CSV of person-match pairs from real data for hand-labelling."""
+    from ringdetect.evaluate.er_real import write_sample
+
+    cfg = load_config(config)
+    names, ds = _real_pools(cfg, pools)
+    out = cfg.paths.processed_dir / "real" / "er_labels"
+    with console.status("Scoring candidate pairs..."):
+        meta = write_sample(ds, cfg.thresholds.person_match_min_confidence, out, n, seed)
+    console.print(f"Pools {names}: {meta['companies']:,} companies. Candidate pairs by "
+                  f"stratum: {meta['stratum_sizes']}; sampled {meta['sampled']}.")
+    console.print(f"Label {out / 'pairs_to_label.csv'}: fill the 'same_person (y/n)' column "
+                  f"(y, n, or leave blank if unsure). The model's answers are in "
+                  f"pairs_key.csv; do not open it before labelling. Both are gitignored.")
+
+
+@app.command("er-score")
+def er_score(config: Path = ConfigOpt) -> None:
+    """Resolution precision and recall from the hand-labelled real pairs."""
+    from ringdetect.evaluate.er_real import score_labels
+
+    cfg = load_config(config)
+    r = score_labels(cfg.paths.processed_dir / "real" / "er_labels")
+    for k, v in r["per_stratum"].items():
+        rate = "n/a" if v["same_person_rate"] is None else f"{v['same_person_rate']:.2f}"
+        console.print(f"{k}: {v['y']} same, {v['n']} different, {v['unsure']} unsure "
+                      f"(pool {v['pool_size']:,}); same-person rate {rate}")
+    fmt = lambda x: "n/a" if x is None else f"{x:.3f}"  # noqa: E731
+    console.print(f"Labelled {r['labelled']} pairs ({r['unsure_or_blank']} unsure or blank). "
+                  f"Precision of merges {fmt(r['precision'])}; recall within the sampled "
+                  f"strata {fmt(r['recall_within_strata'])} (weighted by stratum size).")
 
 
 @app.command("eval-er")
