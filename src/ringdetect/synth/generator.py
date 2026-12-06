@@ -104,6 +104,7 @@ class PoolBuilder:
         self.people: list[Person] = []
         self.serial_people: list[Person] = []
         self.entities: list[Entity] = []
+        self.namesake_pairs: list[tuple[str, str]] = []
         self._counter = 0
 
     # ---- basics
@@ -176,11 +177,20 @@ class PoolBuilder:
         age = int(min(max(self.rng.gauss(42, 11), 19), 88))
         return self.rng.randint(1, 12), self.ref_year - age
 
+    def forenames(self, n: int, male: bool) -> list[str]:
+        pool, weights = ((vocab.MALE_FORENAMES, vocab.MALE_WEIGHTS) if male
+                         else (vocab.FEMALE_FORENAMES, vocab.FEMALE_WEIGHTS))
+        names: list[str] = []
+        while len(names) < n:
+            name = self.rng.choices(pool, weights=weights)[0]
+            if name not in names:
+                names.append(name)
+        return names
+
     def new_person(self, **overrides) -> Person:
-        surname = self.rng.choice(vocab.SURNAMES)
+        surname = self.rng.choices(vocab.SURNAMES, weights=vocab.SURNAME_WEIGHTS)[0]
         n_names = 1 if self.rng.random() < 0.55 else 2
-        pool = vocab.MALE_FORENAMES if self.rng.random() < 0.6 else vocab.FEMALE_FORENAMES
-        forenames = self.rng.sample(pool, k=n_names)
+        forenames = self.forenames(n_names, male=self.rng.random() < 0.6)
         month, year = self.dob()
         p = Person(
             pid=self._next("P"),
@@ -197,11 +207,31 @@ class PoolBuilder:
         self.people.append(p)
         return p
 
+    def new_namesake(self) -> Person:
+        """A different person with the same surname, first forename and month/year of
+        birth as an existing one, living elsewhere. Middle names always differ (one has
+        none, or they are different), as they would for two real people."""
+        t = self.rng.choice(self.people)
+        male = t.forenames[0] in vocab.MALE_FORENAMES
+        if len(t.forenames) > 1 and self.rng.random() < 0.5:
+            forenames = [t.forenames[0]]
+        else:
+            middle = [m for m in self.forenames(3, male) if m not in t.forenames][:1]
+            forenames = [t.forenames[0]] + middle
+        p = self.new_person(surname=t.surname, forenames=forenames, dob_month=t.dob_month,
+                            dob_year=t.dob_year, nationality=t.nationality,
+                            country_of_residence=t.country_of_residence)
+        self.namesake_pairs.append((t.pid, p.pid))
+        return p
+
     def pick_person(self) -> Person:
-        """A new person, or now and then a legitimate serial director."""
+        """A new person, now and then a legitimate serial director, or a namesake."""
         if self.serial_people and self.rng.random() < 0.04:
             return self.rng.choice(self.serial_people)
-        p = self.new_person()
+        if self.people and self.rng.random() < self.cfg.namesake_share:
+            p = self.new_namesake()
+        else:
+            p = self.new_person()
         if self.rng.random() < self.cfg.multi_director_share:
             self.serial_people.append(p)
         return p
@@ -497,5 +527,6 @@ def generate(cfg: SynthConfig, seed: int, lexicon: dict[str, list[str]]) -> tupl
         ],
         officer_entity=officer_entity,
         benign_groups=[sorted(key_to_number[c.key] for c in g) for g in groups if g],
+        namesake_pairs=[list(p) for p in b.namesake_pairs],
     )
     return dataset, labels

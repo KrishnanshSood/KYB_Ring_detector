@@ -58,6 +58,8 @@ class SynthConfig(BaseModel):
     benign_groups: int = 10
     # Share of benign names that use a theme word ("THAMES PLUMBING LTD").
     benign_theme_rate: float = Field(0.04, ge=0, le=1)
+    # Share of new people created as a namesake of an existing person.
+    namesake_share: float = Field(0.02, ge=0, le=1)
     # A few large batch rings, to test big clusters and hub splitting.
     long_tail_rings: int = Field(2, ge=0)
     long_tail_size: SizeRange = SizeRange(min=20, max=40)

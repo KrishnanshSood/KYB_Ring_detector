@@ -4,41 +4,16 @@ All addresses, postcodes and names are fictional combinations. No real
 formation-agent address is used.
 """
 
-MALE_FORENAMES = [
-    "James", "John", "David", "Michael", "Daniel", "Thomas", "Matthew", "Andrew", "Mark", "Paul",
-    "Christopher", "Richard", "Robert", "Peter", "Simon", "Stephen", "Adam", "Ben", "Samuel",
-    "Joseph", "Ryan", "Lewis", "Callum", "Jack", "Harry", "Oliver", "George", "William", "Alex",
-    "Mohammed", "Ali", "Omar", "Hassan", "Arjun", "Rahul", "Vikram", "Ravi", "Sanjay", "Wei",
-    "Jun", "Piotr", "Tomasz", "Marek", "Andrei", "Ionut", "Luca", "Marco", "Carlos", "Diego",
-    "Kwame", "Chinedu", "Tunde", "Emeka", "Sean", "Liam", "Connor", "Kieran", "Gareth", "Rhys",
-    "Jean-Paul",
-]
-FEMALE_FORENAMES = [
-    "Sarah", "Emma", "Laura", "Rachel", "Hannah", "Sophie", "Charlotte", "Emily", "Jessica",
-    "Rebecca", "Amy", "Lucy", "Katie", "Claire", "Helen", "Nicola", "Louise", "Victoria", "Anna",
-    "Fatima", "Aisha", "Zara", "Priya", "Anjali", "Neha", "Mei", "Li", "Agnieszka", "Katarzyna",
-    "Elena", "Maria", "Ioana", "Giulia", "Sofia", "Ngozi", "Amara", "Chloe", "Megan", "Ellie",
-    "Mary-Jane", "Siobhan", "Niamh", "Aoife", "Bethan", "Catrin", "Grace", "Holly",
-]
-FORENAMES = MALE_FORENAMES + FEMALE_FORENAMES
+from ringdetect.synth.people_names import (  # noqa: E402,F401  (re-exported)
+    FEMALE_FORENAMES,
+    FEMALE_WEIGHTS,
+    MALE_FORENAMES,
+    MALE_WEIGHTS,
+    SURNAME_WEIGHTS,
+    SURNAMES,
+)
 
-SURNAMES = [
-    "Smith", "Jones", "Williams", "Taylor", "Brown", "Davies", "Evans", "Wilson", "Thomas",
-    "Johnson", "Roberts", "Robinson", "Thompson", "Wright", "Walker", "White", "Edwards", "Hughes",
-    "Green", "Hall", "Lewis", "Harris", "Clarke", "Patel", "Jackson", "Wood", "Turner", "Martin",
-    "Cooper", "Hill", "Ward", "Morris", "Moore", "Clark", "Lee", "King", "Baker", "Harrison",
-    "Morgan", "Allen", "James", "Scott", "Phillips", "Watson", "Davis", "Parker", "Price",
-    "Bennett", "Young", "Griffiths", "Mitchell", "Kelly", "Cook", "Carter", "Richardson", "Bailey",
-    "Collins", "Bell", "Shaw", "Murphy", "Miller", "Cox", "Richards", "Khan", "Marshall",
-    "Anderson", "Simpson", "Ellis", "Adams", "Singh", "Begum", "Wilkinson", "Foster", "Chapman",
-    "Powell", "Webb", "Rogers", "Gray", "Mason", "Ali", "Hunt", "Hussain", "Campbell", "Matthews",
-    "Owen", "Palmer", "Holmes", "Mills", "Barnes", "Knight", "Lloyd", "Butler", "Russell",
-    "Barker", "Fisher", "Stevens", "Jenkins", "Murray", "Dixon", "Harvey", "Ahmed", "Shah",
-    "Sharma", "Gupta", "Kaur", "Chen", "Wang", "Zhang", "Nguyen", "Kowalski", "Nowak",
-    "Wisniewski", "Popescu", "Ionescu", "Rossi", "Romano", "Garcia", "Fernandez", "Silva",
-    "Okafor", "Adeyemi", "Mensah", "Osei", "O'Brien", "O'Connor", "McDonald", "MacLeod",
-    "Fitzgerald", "Van Der Berg", "De Souza", "Al-Hassan", "Smith-Jones", "Ozturk", "Yilmaz",
-]
+FORENAMES = MALE_FORENAMES + FEMALE_FORENAMES
 
 NATIONALITIES = [  # (value, weight)
     ("British", 72), ("Indian", 4), ("Polish", 3), ("Romanian", 3), ("Pakistani", 2),

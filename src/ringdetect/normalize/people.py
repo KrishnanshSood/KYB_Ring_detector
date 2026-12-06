@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from itertools import combinations
 
@@ -106,15 +106,43 @@ def format_ch_name(surname: str, forenames: list[str] | tuple[str, ...], title: 
 
 
 # --------------------------------------------------------------------------- resolution
+#
+# Individuals: two records can only link when they share month and year of birth.
+# Name agreement alone is weak evidence, because common names collide: many
+# "SMITH, David" were born in 1975-03. So:
+#
+#   confidence = name_score * (W_NAME_BASE + W_NAME_RARITY / people_with_name)
+#                + nationality + residence (small)
+#                + shared low-volume correspondence address, same company, same middle name
+#
+# where people_with_name estimates how many distinct people in the pool share the
+# name (observed birth dates for the name, or surname x forename frequency,
+# whichever is larger). A link must also be CORROBORATED by one of: the same
+# correspondence address (not a formation-agent address used by many people), the
+# same company, a matching middle name, or an exact name that is rare in the pool.
+# Uncorroborated pairs are capped below any sensible threshold, so nationality and
+# residence can never carry a merge on their own.
 
-# Confidence model for two individual records with the same month and year of birth.
-# Name compatibility scales the base; the other fields corroborate or contradict.
-W_NAME = 0.70
-W_NATIONALITY = 0.12
-W_RESIDENCE = 0.08
-W_ADDRESS = 0.10
-W_SAME_COMPANY = 0.10  # director and PSC records of one company are usually one person
+W_NAME_BASE = 0.55
+W_NAME_RARITY = 0.30
+W_NATIONALITY = 0.05
+W_RESIDENCE = 0.03
+W_ADDRESS = 0.35
+W_SAME_COMPANY = 0.35  # director and PSC records of one company are usually one person
+W_MIDDLE = 0.10
 P_NATIONALITY_MISMATCH = 0.25
+UNCORROBORATED_CAP = 0.60
+# A name is "rare" when it is seen with one birth date in the pool AND the frequency
+# model expects well under one carrier. Small pools make many names look unique, so
+# the model check matters: "ROGERS, Jason" is unique in 13k records but is not rare.
+RARE_NAME_MAX_EXPECTED = 0.2
+ADDRESS_MAX_PEOPLE = 10     # busier addresses (formation agents) do not corroborate
+
+# Additive smoothing for name frequencies, so small pools do not call every name rare.
+_ALPHA = 20.0
+_PRIOR_SURNAME = 1 / 1500
+_PRIOR_FORENAME = 1 / 150
+_PRIOR_INITIAL = 1 / 15
 
 
 def _forename_compat(x: str, y: str, initial_score: float) -> float:
@@ -174,15 +202,74 @@ def name_compatibility(a: PersonName, b: PersonName) -> tuple[float, list[str]]:
 
 @dataclass
 class _Sig:
-    """Identical-looking individual records collapsed into one signature."""
+    """Records that agree on every field used for matching, at one company and address."""
 
     name: PersonName
     dob: tuple[int, int] | None
     nationality: str | None
     residence: str | None
+    building: str
+    company: str
     officer_ids: list[str] = field(default_factory=list)
-    buildings: set[str] = field(default_factory=set)
-    companies: set[str] = field(default_factory=set)
+
+
+class NameStats:
+    """How common names are in the pool being resolved.
+
+    Built from the pool by default. Pass your own (for example from national name
+    frequencies) to resolve_officers when the pool is too small to estimate from.
+    """
+
+    def __init__(self, sigs: list[_Sig]):
+        people = {(s.name.surname, s.name.forenames, s.dob) for s in sigs}
+        self.n = len({(sur, fn[:1], dob) for sur, fn, dob in people})
+        self.surname: Counter[str] = Counter()
+        self.first: Counter[str] = Counter()
+        self.initial: Counter[str] = Counter()
+        self.middle: Counter[str] = Counter()
+        self.dobs: dict[tuple, set] = defaultdict(set)
+        seen: set[tuple] = set()
+        for sur, fn, dob in people:
+            first = fn[0] if fn else ""
+            if (sur, first, dob) not in seen:
+                seen.add((sur, first, dob))
+                self.surname[sur] += 1
+                if len(first) > 1:
+                    self.first[first] += 1
+                if first:
+                    self.initial[first[0]] += 1
+            if first:
+                self.dobs[(sur, first)].add(dob)
+                self.dobs[(sur, first[0], "initial")].add(dob)
+            if len(fn) > 1 and len(fn[1]) > 1:
+                self.middle[fn[1]] += 1
+                self.dobs[(sur, first, fn[1])].add(dob)
+
+    def _p(self, counter: Counter, key: str, prior: float) -> float:
+        return (counter.get(key, 0) + _ALPHA * prior) / (self.n + _ALPHA)
+
+    def people_with_name(self, surname: str, first: str, middle: str | None = None) -> float:
+        """Estimated number of distinct people in the pool who carry this name (>= 1)."""
+        observed, model = self._observed_and_model(surname, first, middle)
+        return max(1.0, float(observed), model)
+
+    def is_rare(self, surname: str, first: str, middle: str | None = None) -> bool:
+        observed, model = self._observed_and_model(surname, first, middle)
+        return observed <= 1 and model <= RARE_NAME_MAX_EXPECTED
+
+    def _observed_and_model(self, surname: str, first: str, middle: str | None
+                            ) -> tuple[int, float]:
+        if len(first) == 1:
+            p_first = self._p(self.initial, first, _PRIOR_INITIAL)
+            observed = len(self.dobs.get((surname, first, "initial"), ()))
+        else:
+            p_first = self._p(self.first, first, _PRIOR_FORENAME)
+            observed = len(self.dobs.get((surname, first), ()))
+        model = self.n * self._p(self.surname, surname, _PRIOR_SURNAME) * p_first
+        if middle:
+            model *= self._p(self.middle, middle, _PRIOR_FORENAME)
+            observed = len(self.dobs.get((surname, first, middle), ()))
+        return observed, model
 
 
 def _norm_field(v: str | None) -> str | None:
@@ -199,29 +286,63 @@ def _residence_match(a: str | None, b: str | None) -> bool:
     return a == b or (a in uk and b in uk and "united kingdom" in (a, b))
 
 
-def score_individuals(a: _Sig, b: _Sig) -> tuple[float, list[str]]:
-    if a.dob != b.dob or a.dob is None:
+def _shared_name_parts(a: PersonName, b: PersonName) -> tuple[str, str, str | None]:
+    """The name both records certainly share: surname, first forename (or its initial),
+    and the middle name only when both spell it out in full and agree."""
+    fa, fb = a.first or "", b.first or ""
+    first = fa if len(fa) > 1 and len(fb) > 1 else (fa or fb)[:1]
+    ma, mb = a.forenames[1:2], b.forenames[1:2]
+    middle = ma[0] if ma and mb and ma == mb and len(ma[0]) > 1 else None
+    return a.surname, first, middle
+
+
+def score_individuals(a: _Sig, b: _Sig, stats: NameStats, building_people: Counter
+                      ) -> tuple[float, list[str]]:
+    if a.dob is None or a.dob != b.dob:
         return 0.0, []
-    name_score, reasons = name_compatibility(a.name, b.name)
+    name_score, name_reasons = name_compatibility(a.name, b.name)
     if name_score == 0.0:
         return 0.0, []
-    reasons = [f"same month and year of birth ({a.dob[1]}-{a.dob[0]:02d})"] + reasons
-    conf = W_NAME * name_score
+    surname, first, middle = _shared_name_parts(a.name, b.name)
+    people = stats.people_with_name(surname, first, middle) if first else 50.0
+
+    reasons = [f"same month and year of birth ({a.dob[1]}-{a.dob[0]:02d})", *name_reasons]
+    rare = bool(first) and stats.is_rare(surname, first, middle)
+    if rare:
+        reasons.append("name is rare")
+    elif people >= 1.5:
+        reasons.append(f"name is common: about {people:.0f} people in this pool carry it")
+    conf = name_score * (W_NAME_BASE + W_NAME_RARITY / people)
+
     if a.nationality and b.nationality:
         if a.nationality == b.nationality:
             conf += W_NATIONALITY
-            reasons.append(f"same nationality ({a.nationality})")
         else:
             conf -= P_NATIONALITY_MISMATCH
             reasons.append(f"nationality differs ({a.nationality} / {b.nationality})")
     if _residence_match(a.residence, b.residence):
         conf += W_RESIDENCE
-    if a.buildings & b.buildings:
+
+    shared_address = (a.building == b.building and not a.building.endswith("|")
+                      and building_people[a.building] <= ADDRESS_MAX_PEOPLE)
+    same_company = a.company == b.company
+    if shared_address:
         conf += W_ADDRESS
         reasons.append("same correspondence address")
-    if a.companies & b.companies:
+    elif a.building == b.building:
+        reasons.append("shared address is used by many people, so it is not evidence")
+    if same_company:
         conf += W_SAME_COMPANY
         reasons.append("appear on the same company")
+    if middle:
+        conf += W_MIDDLE
+        reasons.append(f"same middle name ({middle})")
+
+    rare_exact = name_score == 1.0 and rare
+    if not (shared_address or same_company or middle or rare_exact):
+        conf = min(conf, UNCORROBORATED_CAP)
+        reasons.append("not corroborated: needs a shared address, company, middle name "
+                       "or a rare name")
     return max(0.0, min(1.0, conf)), reasons
 
 
@@ -289,7 +410,8 @@ class _UnionFind:
         return True
 
 
-def _resolve_individuals(officers: list[Officer], min_conf: float):
+def _resolve_individuals(officers: list[Officer], min_conf: float,
+                         stats: NameStats | None = None):
     sigs: dict[tuple, _Sig] = {}
     for o in officers:
         try:
@@ -298,15 +420,21 @@ def _resolve_individuals(officers: list[Officer], min_conf: float):
             continue
         dob = (o.dob_month, o.dob_year) if o.dob_month and o.dob_year else None
         nat, res = _norm_field(o.nationality), _norm_field(o.country_of_residence)
-        key = (name.surname, name.forenames, dob, nat, res)
+        building = normalize_address(o.correspondence_address).building_key
+        key = (name.surname, name.forenames, dob, nat, res, building, o.company_number)
         sig = sigs.get(key)
         if sig is None:
-            sig = sigs[key] = _Sig(name=name, dob=dob, nationality=nat, residence=res)
+            sig = sigs[key] = _Sig(name=name, dob=dob, nationality=nat, residence=res,
+                                   building=building, company=o.company_number)
         sig.officer_ids.append(o.officer_id)
-        sig.buildings.add(normalize_address(o.correspondence_address).building_key)
-        sig.companies.add(o.company_number)
 
     sig_list = list(sigs.values())
+    stats = stats or NameStats(sig_list)
+    people_at: dict[str, set] = defaultdict(set)
+    for s in sig_list:
+        people_at[s.building].add((s.name.surname, s.name.first, s.dob))
+    building_people = Counter({b: len(p) for b, p in people_at.items()})
+
     blocks: dict[tuple, list[int]] = defaultdict(list)
     for i, s in enumerate(sig_list):
         if s.dob:
@@ -315,7 +443,11 @@ def _resolve_individuals(officers: list[Officer], min_conf: float):
     candidates: list[tuple[float, int, int, list[str]]] = []
     for idxs in blocks.values():
         for i, j in combinations(idxs, 2):
-            conf, reasons = score_individuals(sig_list[i], sig_list[j])
+            a, b = sig_list[i].name, sig_list[j].name
+            if (a.surname[:1] != b.surname[:1] and a.surname != (b.first or "")
+                    and b.surname != (a.first or "")):
+                continue  # cheap reject: neither a near-match nor a swap
+            conf, reasons = score_individuals(sig_list[i], sig_list[j], stats, building_people)
             if conf >= min_conf:
                 candidates.append((conf, i, j, reasons))
     tags = [{s.name.first} if s.name.first and len(s.name.first) > 1 else set() for s in sig_list]
@@ -338,7 +470,8 @@ def _resolve_corporates(officers: list[Officer]):
         key = (o.officer_kind.value, cname, reg)
         if key not in sigs:
             sigs[key] = _Sig(name=PersonName(surname=cname or o.name.lower()), dob=None,
-                             nationality=None, residence=_norm_field(o.place_registered))
+                             nationality=None, residence=_norm_field(o.place_registered),
+                             building="", company="")
             regs[key] = reg
         sigs[key].officer_ids.append(o.officer_id)
 
@@ -369,7 +502,8 @@ def _resolve_corporates(officers: list[Officer]):
     return sig_list, candidates, [{regs[k]} if regs[k] else set() for k in keys]
 
 
-def resolve_officers(officers: list[Officer], min_confidence: float = 0.85) -> Resolution:
+def resolve_officers(officers: list[Officer], min_confidence: float = 0.85,
+                     name_stats: NameStats | None = None) -> Resolution:
     """Group appointment records into people and entities. Deterministic for a given input."""
     individuals = [o for o in officers if o.officer_kind == OfficerKind.INDIVIDUAL]
     others = [o for o in officers if o.officer_kind != OfficerKind.INDIVIDUAL]
@@ -380,7 +514,8 @@ def resolve_officers(officers: list[Officer], min_confidence: float = 0.85) -> R
     links: list[Link] = []
 
     for prefix, conflict, (sig_list, candidates, tags) in (
-        ("ind", _forenames_conflict, _resolve_individuals(individuals, min_confidence)),
+        ("ind", _forenames_conflict,
+         _resolve_individuals(individuals, min_confidence, name_stats)),
         ("org", _regs_conflict, _resolve_corporates(others)),
     ):
         uf = _UnionFind(conflict)

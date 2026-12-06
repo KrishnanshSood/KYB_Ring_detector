@@ -127,6 +127,45 @@ def evaluate(
     _not_yet("eval", 5)
 
 
+@app.command("eval-er")
+def eval_er(
+    config: Path = ConfigOpt,
+    preset: str = typer.Option("default", help="Synthetic preset to evaluate."),
+) -> None:
+    """Pairwise precision and recall of officer entity resolution against labels.json.
+
+    A regression check, not a headline: the generator and the resolver share assumptions.
+    """
+    import time
+
+    from rich.table import Table
+
+    from ringdetect.evaluate.er import evaluate_resolution
+    from ringdetect.evaluate.labels import load_labels
+    from ringdetect.io import load_dataset
+    from ringdetect.normalize.people import resolve_officers
+
+    cfg = load_config(config)
+    directory = cfg.paths.synthetic_dir / preset
+    ds, labels = load_dataset(directory), load_labels(directory)
+    start = time.perf_counter()
+    res = resolve_officers(ds.officers, cfg.thresholds.person_match_min_confidence)
+    elapsed = time.perf_counter() - start
+    rep = evaluate_resolution(ds, labels, res)
+
+    t = Table(title=f"Entity resolution, preset {preset} ({len(ds.officers):,} records, "
+                    f"{elapsed:.1f}s)")
+    for col in ("records", "true pairs", "predicted pairs", "precision", "recall"):
+        t.add_column(col, justify="left" if col == "records" else "right")
+    for name, s in rep.scores.items():
+        t.add_row(name, f"{s.true_pairs:,}", f"{s.predicted_pairs:,}", f"{s.precision:.4f}",
+                  f"{s.recall:.4f}")
+    console.print(t)
+    console.print(f"Namesake pairs wrongly merged: {rep.namesakes_merged} of "
+                  f"{rep.namesake_pairs}")
+    console.print(f"Entities: {rep.true_entities:,} true, {rep.predicted_entities:,} predicted")
+
+
 @app.command()
 def report(
     config: Path = ConfigOpt,

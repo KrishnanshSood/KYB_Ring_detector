@@ -43,6 +43,7 @@ synth:
   multi_director_share: 0.03   # fraction of benign people who direct 2+ companies
   benign_groups: 10            # legitimate corporate groups that look like rings (hard negatives)
   benign_theme_rate: 0.04      # share of benign names using a theme word (THAMES PLUMBING LTD)
+  namesake_share: 0.02         # people sharing surname, forename and birth month/year with another
   long_tail_rings: 2           # rings drawn from long_tail_size instead of ring_size
   long_tail_size: { min: 20, max: 40 }
 

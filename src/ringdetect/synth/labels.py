@@ -42,6 +42,9 @@ class Labels(BaseModel):
     officer_entity: dict[str, str] = Field(default_factory=dict)
     # Benign look-alikes planted on purpose (corporate groups); never counted as rings.
     benign_groups: list[list[str]] = Field(default_factory=list)
+    # Pairs of different people (true entity ids) planted with the same surname,
+    # first forename and month/year of birth. Resolution must keep them apart.
+    namesake_pairs: list[list[str]] = Field(default_factory=list)
 
     def company_ring(self) -> dict[str, str]:
         return {cn: r.ring_id for r in self.rings for cn in r.company_numbers}

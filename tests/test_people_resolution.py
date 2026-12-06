@@ -179,3 +179,98 @@ def test_resolution_quality_on_synthetic_pool():
     precision, recall = len(t & p) / len(p), len(t & p) / len(t)
     assert precision >= 0.99, precision
     assert recall >= 0.97, recall
+
+
+# --------------------------------------------------------------------------- namesakes
+
+AGENT = Address(premises="Suite 1, Carlton House", address_line_1="71 High Street",
+                postal_code="WC2H 9AA")
+
+
+def common_name_pool():
+    """Five different DAVID SMITHs born in different months make the name visibly common."""
+    return [off("SMITH, David", f"BG{m}", month=m, addr=Address(premises=str(m),
+                address_line_1="Lane", postal_code="M1 1AA")) for m in range(1, 6)]
+
+
+def test_common_name_namesakes_are_not_merged():
+    pool = common_name_pool()
+    a = off("SMITH, David", "C1", month=9, addr=HOME)
+    b = off("SMITH, David", "C2", month=9, addr=OTHER)  # same nationality and residence too
+    res = resolve_officers(pool + [a, b])
+    assert not same(res, a, b)
+    reasons = [r for link in res.links for r in link.reasons]
+    assert not any("same month and year of birth (1985-09)" in r for r in reasons)
+
+
+def test_nationality_and_residence_alone_never_merge():
+    pool = common_name_pool()
+    a = off("SMITH, David", "C1", month=9, addr=HOME, nat="British", res="England")
+    b = off("SMITH, David", "C2", month=9, addr=OTHER, nat="British", res="England")
+    from ringdetect.normalize.people import UNCORROBORATED_CAP
+
+    assert UNCORROBORATED_CAP < 0.85
+    assert not same(resolve_officers(pool + [a, b]), a, b)
+
+
+@pytest.mark.parametrize("corroboration", ["company", "address", "middle"])
+def test_common_name_merges_with_real_corroboration(corroboration):
+    pool = common_name_pool()
+    if corroboration == "company":
+        a = off("SMITH, David", "C1", month=9, addr=HOME)
+        b = off("SMITH, David", "C1", month=9, addr=OTHER, role=OfficerRole.PSC)
+    elif corroboration == "address":
+        a = off("SMITH, David", "C1", month=9, addr=HOME)
+        b = off("SMITH, David", "C2", month=9, addr=HOME)
+    else:
+        a = off("SMITH, David Ellwood", "C1", month=9, addr=HOME)
+        b = off("SMITH, David Ellwood", "C2", month=9, addr=OTHER)
+    assert same(resolve_officers(pool + [a, b]), a, b)
+
+
+def test_formation_agent_address_is_not_corroboration():
+    pool = common_name_pool()
+    # eleven unrelated people use the agent address, so it says nothing about identity
+    crowd = [off(f"PERSON{i}, Alex", f"X{i}", month=1 + i % 12, addr=AGENT) for i in range(11)]
+    a = off("SMITH, David", "C1", month=9, addr=AGENT)
+    b = off("SMITH, David", "C2", month=9, addr=AGENT)
+    res = resolve_officers(pool + crowd + [a, b])
+    assert not same(res, a, b)
+
+
+def test_rare_exact_name_merges_without_shared_address():
+    a = off("ZWOLINSKI-ARKWRIGHT, Peregrine", "C1", addr=HOME)
+    b = off("ZWOLINSKI-ARKWRIGHT, Peregrine", "C2", addr=OTHER)
+    res = resolve_officers([a, b])
+    assert same(res, a, b)
+    assert any("name is rare" in r for link in res.links for r in link.reasons)
+
+
+def test_injected_namesakes_stay_apart_on_synthetic_pool():
+    """About 2% of synthetic people are namesakes: same surname, forename and month/year
+    of birth, different person, different address. None with a common name may merge;
+    a few with genuinely rare names can, because a rare exact name counts as evidence."""
+    from collections import defaultdict
+
+    from ringdetect.config import load_config
+    from ringdetect.normalize.names import load_lexicon
+    from ringdetect.synth.generator import generate
+
+    cfg = load_config()
+    s = cfg.synth.model_copy(update={"n_companies": 4000, "n_rings": 6})
+    ds, labels = generate(s, 21, load_lexicon(cfg.paths.theme_lexicon))
+    assert len(labels.namesake_pairs) >= 40
+    res = resolve_officers(ds.officers)
+
+    entities = defaultdict(set)
+    reasons_of = defaultdict(list)
+    for o in ds.officers:
+        entities[labels.officer_entity[o.officer_id]].add(res.entity_of[o.officer_id])
+    for link in res.links:
+        reasons_of[res.entity_of[link.a]].extend(link.reasons)
+
+    merged = [(a, b) for a, b in labels.namesake_pairs if entities[a] & entities[b]]
+    for a, b in merged:
+        shared = (entities[a] & entities[b]).pop()
+        assert "name is rare" in reasons_of[shared], (a, b, reasons_of[shared])
+    assert len(merged) <= 0.05 * len(labels.namesake_pairs), len(merged)
